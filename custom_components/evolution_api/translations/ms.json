@@ -1,0 +1,299 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Konfigurasi Evolution API",
+        "description": "Masukkan butiran sambungan Evolution API anda. Anda boleh mendapatkannya di papan pemuka Evolution API anda.\n\n[Dokumentasi Evolution API]({docs_url})",
+        "data": {
+          "server_url": "URL Pelayan",
+          "instance_id": "ID Instans",
+          "api_key": "Kunci API",
+          "verify_ssl": "Sahkan Sijil SSL"
+        },
+        "data_description": {
+          "server_url": "URL asas pelayan Evolution API anda (cth., https://pelayan-anda.com)",
+          "instance_id": "Pengecam unik untuk instans WhatsApp anda",
+          "api_key": "Kunci pengesahan Evolution API anda",
+          "verify_ssl": "Dayakan pengesahan sijil SSL (disyorkan untuk produksi)"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Gagal menyambung ke pelayan Evolution API. Sila semak URL pelayan.",
+      "invalid_auth": "Kunci API tidak sah. Sila semak kelayakan anda.",
+      "instance_not_connected": "Instans WhatsApp tidak disambungkan. Sila imbas kod QR di papan pemuka Evolution API.",
+      "unknown": "Ralat tidak dijangka berlaku. Sila semak log untuk butiran lanjut."
+    },
+    "abort": {
+      "already_configured": "Instans Evolution API ini telah dikonfigurasikan."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Pilihan Evolution API",
+        "description": "Kemas kini tetapan sambungan Evolution API anda.",
+        "data": {
+          "server_url": "URL Pelayan",
+          "instance_id": "ID Instans",
+          "api_key": "Kunci API",
+          "verify_ssl": "Sahkan Sijil SSL"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Gagal menyambung ke pelayan Evolution API.",
+      "invalid_auth": "Kunci API tidak sah.",
+      "instance_not_connected": "Instans WhatsApp tidak disambungkan."
+    }
+  },
+  "services": {
+    "send_text": {
+      "name": "Hantar Mesej Teks",
+      "description": "Hantar mesej teks WhatsApp ke nombor telefon atau kumpulan.",
+      "fields": {
+        "target": {
+          "name": "Sasaran",
+          "description": "Nombor telefon penerima (cth., 60123456789) atau JID Kumpulan (cth., 123...@g.us)."
+        },
+        "instance_id": {
+          "name": "ID Instans",
+          "description": "Ganti ID instans lalai yang dikonfigurasikan untuk mesej ini."
+        },
+        "message": {
+          "name": "Mesej",
+          "description": "Mesej teks untuk dihantar. Menyokong emoji dan mesej berbilang baris."
+        },
+        "delay": {
+          "name": "Lengah (ms)",
+          "description": "Lengah menaip pilihan sebelum menghantar (dalam milisaat)."
+        },
+        "link_preview": {
+          "name": "Tunjuk Pratonton Pautan",
+          "description": "Paparkan kad pratonton jika mesej mengandungi URL."
+        },
+        "mention_all": {
+          "name": "Sebut Semua",
+          "description": "Sebut semua peserta (hanya berfungsi dalam sembang kumpulan)."
+        }
+      }
+    },
+    "send_media": {
+      "name": "Hantar Media",
+      "description": "Hantar imej, video, atau dokumen melalui WhatsApp.",
+      "fields": {
+        "target": {
+          "name": "Sasaran",
+          "description": "Nombor telefon penerima atau JID Kumpulan."
+        },
+        "instance_id": {
+          "name": "ID Instans",
+          "description": "Ganti ID instans lalai yang dikonfigurasikan untuk mesej ini."
+        },
+        "media_url": {
+          "name": "URL/Laluan Media",
+          "description": "URL, laluan setempat (/config/...), atau URI media-source://."
+        },
+        "media_type": {
+          "name": "Jenis Media",
+          "description": "Jenis media untuk dihantar (imej, video, atau dokumen)."
+        },
+        "caption": {
+          "name": "Kapsyen",
+          "description": "Teks kapsyen pilihan yang ditunjukkan bersama media."
+        },
+        "filename": {
+          "name": "Nama Fail",
+          "description": "Nama fail tersuai (diperlukan untuk dokumen)."
+        },
+        "delay": {
+          "name": "Lengah (ms)",
+          "description": "Masa menunggu pilihan sebelum menghantar (dalam milisaat)."
+        }
+      }
+    },
+    "send_audio": {
+      "name": "Hantar Audio",
+      "description": "Hantar nota suara atau fail audio melalui WhatsApp.",
+      "fields": {
+        "target": {
+          "name": "Sasaran",
+          "description": "Nombor telefon penerima atau JID Kumpulan."
+        },
+        "instance_id": {
+          "name": "ID Instans",
+          "description": "Ganti ID instans lalai yang dikonfigurasikan untuk mesej ini."
+        },
+        "audio_url": {
+          "name": "URL/Laluan Audio",
+          "description": "URL, laluan setempat (/config/...), atau URI media-source://."
+        },
+        "delay": {
+          "name": "Lengah (ms)",
+          "description": "Masa menunggu pilihan sebelum menghantar (dalam milisaat)."
+        }
+      }
+    },
+    "send_sticker": {
+      "name": "Hantar Pelekat",
+      "description": "Hantar pelekat (WebP) melalui WhatsApp.",
+      "fields": {
+        "target": {
+          "name": "Sasaran",
+          "description": "Nombor telefon penerima atau JID Kumpulan."
+        },
+        "instance_id": {
+          "name": "ID Instans",
+          "description": "Ganti ID instans lalai yang dikonfigurasikan untuk mesej ini."
+        },
+        "sticker_url": {
+          "name": "URL Pelekat",
+          "description": "URL ke pelekat (WebP) atau kandungan berkod base64."
+        },
+        "delay": {
+          "name": "Lengah (ms)",
+          "description": "Masa menunggu pilihan sebelum menghantar (dalam milisaat)."
+        }
+      }
+    },
+    "send_location": {
+      "name": "Hantar Lokasi",
+      "description": "Kongsi pin lokasi melalui WhatsApp.",
+      "fields": {
+        "target": {
+          "name": "Sasaran",
+          "description": "Nombor telefon penerima atau JID Kumpulan."
+        },
+        "instance_id": {
+          "name": "ID Instans",
+          "description": "Ganti ID instans lalai yang dikonfigurasikan untuk mesej ini."
+        },
+        "latitude": {
+          "name": "Latitud",
+          "description": "Koordinat latitud (-90 hingga 90)."
+        },
+        "longitude": {
+          "name": "Longitud",
+          "description": "Koordinat longitud (-180 hingga 180)."
+        },
+        "name": {
+          "name": "Nama Lokasi",
+          "description": "Nama paparan untuk lokasi."
+        },
+        "address": {
+          "name": "Alamat",
+          "description": "Alamat penuh untuk dipaparkan."
+        },
+        "delay": {
+          "name": "Lengah (ms)",
+          "description": "Masa menunggu pilihan sebelum menghantar (dalam milisaat)."
+        }
+      }
+    },
+    "send_contact": {
+      "name": "Hantar Kad Kenalan",
+      "description": "Kongsi kad kenalan (vCard) melalui WhatsApp.",
+      "fields": {
+        "target": {
+          "name": "Sasaran",
+          "description": "Nombor telefon penerima atau JID Kumpulan."
+        },
+        "instance_id": {
+          "name": "ID Instans",
+          "description": "Ganti ID instans lalai yang dikonfigurasikan untuk mesej ini."
+        },
+        "contact_name": {
+          "name": "Nama Kenalan",
+          "description": "Nama penuh kenalan untuk dikongsi."
+        },
+        "contact_phone": {
+          "name": "Telefon Kenalan",
+          "description": "Nombor telefon kenalan."
+        },
+        "contact_email": {
+          "name": "E-mel Kenalan",
+          "description": "Alamat e-mel kenalan."
+        },
+        "contact_organization": {
+          "name": "Organisasi",
+          "description": "Nama syarikat atau organisasi."
+        }
+      }
+    },
+    "send_reaction": {
+      "name": "Hantar Reaksi",
+      "description": "Berikan reaksi pada mesej dengan emoji.",
+      "fields": {
+        "target": {
+          "name": "Sasaran",
+          "description": "Nombor telefon sembang atau JID Kumpulan."
+        },
+        "instance_id": {
+          "name": "ID Instans",
+          "description": "Ganti ID instans lalai yang dikonfigurasikan untuk mesej ini."
+        },
+        "message_id": {
+          "name": "ID Mesej",
+          "description": "ID unik mesej untuk diberikan reaksi."
+        },
+        "reaction": {
+          "name": "Emoji Reaksi",
+          "description": "Emoji untuk reaksi. Biarkan kosong untuk membuang reaksi."
+        }
+      }
+    },
+    "send_poll": {
+      "name": "Hantar Undian",
+      "description": "Cipta dan hantar undian untuk mengumpulkan pendapat melalui WhatsApp.",
+      "fields": {
+        "target": {
+          "name": "Sasaran",
+          "description": "Nombor telefon penerima atau JID Kumpulan."
+        },
+        "instance_id": {
+          "name": "ID Instans",
+          "description": "Ganti ID instans lalai yang dikonfigurasikan untuk mesej ini."
+        },
+        "poll_name": {
+          "name": "Soalan Undian",
+          "description": "Soalan atau tajuk undian."
+        },
+        "poll_options": {
+          "name": "Pilihan Undian",
+          "description": "Senarai pilihan dipisahkan koma (cth., Merah, Biru, Hijau)."
+        },
+        "max_selections": {
+          "name": "Pilihan Maksimum",
+          "description": "Bilangan maksimum pilihan yang boleh dipilih setiap pengguna."
+        },
+        "delay": {
+          "name": "Lengah (ms)",
+          "description": "Masa menunggu pilihan sebelum menghantar (dalam milisaat)."
+        }
+      }
+    },
+    "check_number": {
+      "name": "Semak Nombor WhatsApp",
+      "description": "Sahkan sama ada nombor telefon berdaftar di WhatsApp.",
+      "fields": {
+        "phone_number": {
+          "name": "Nombor Telefon",
+          "description": "Nombor telefon untuk disemak (dengan kod negara)."
+        }
+      }
+    },
+    "refresh_groups": {
+      "name": "Segar Semula Senarai Kumpulan",
+      "description": "Ambil senarai kumpulan WhatsApp terkini. Keputusan disimpan dalam sensor Kumpulan."
+    }
+  },
+  "selector": {
+    "media_type": {
+      "options": {
+        "image": "Imej",
+        "video": "Video",
+        "document": "Dokumen"
+      }
+    }
+  }
+}

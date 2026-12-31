@@ -4,7 +4,7 @@ from __future__ import annotations
 import logging
 from typing import Any
 
-from homeassistant.components.button import ButtonEntity, ButtonDeviceClass
+from homeassistant.components.button import ButtonEntity
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity import DeviceInfo
@@ -116,7 +116,6 @@ class RefreshConnectionButton(EvolutionApiButtonBase):
 
     _attr_icon = "mdi:refresh"
     _attr_name = "Refresh Connection"
-    _attr_device_class = ButtonDeviceClass.RESTART
 
     def __init__(
         self,
@@ -134,17 +133,18 @@ class RefreshConnectionButton(EvolutionApiButtonBase):
         """Handle the button press."""
         try:
             _LOGGER.info("Refreshing connection for instance %s", self._instance_id)
+            entry_data = self.hass.data[DOMAIN][self._entry.entry_id]
+            coordinator = entry_data.get("coordinator")
+            if coordinator is not None:
+                await coordinator.async_request_refresh()
+                return
+
             info = await self._client.get_instance_info()
-            
-            # Store info in hass.data
-            self.hass.data[DOMAIN][self._entry.entry_id]["instance_info"] = info
-            
-            # Fire event so sensor can update
+            entry_data["instance_info"] = info
             self.hass.bus.async_fire(
                 f"{DOMAIN}_connection_updated",
                 {"entry_id": self._entry.entry_id, "state": info.get("state")},
             )
-            
             _LOGGER.info("Connection state: %s", info.get("state"))
         except EvolutionApiError as err:
             _LOGGER.error("Failed to refresh connection: %s", err)

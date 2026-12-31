@@ -38,8 +38,9 @@ async def async_setup_entry(
     instance_id = entry.data[CONF_INSTANCE_ID]
     server_url = entry.data[CONF_SERVER_URL]
 
-    coordinator = EvolutionApiCoordinator(hass, client, instance_id)
+    coordinator = EvolutionApiCoordinator(hass, entry, client, instance_id)
     await coordinator.async_config_entry_first_refresh()
+    hass.data[DOMAIN][entry.entry_id]["coordinator"] = coordinator
 
     async_add_entities(
         [
@@ -55,6 +56,7 @@ class EvolutionApiCoordinator(DataUpdateCoordinator):
     def __init__(
         self,
         hass: HomeAssistant,
+        entry: ConfigEntry,
         client: EvolutionApiClient,
         instance_id: str,
     ) -> None:
@@ -62,6 +64,7 @@ class EvolutionApiCoordinator(DataUpdateCoordinator):
         super().__init__(
             hass,
             _LOGGER,
+            config_entry=entry,
             name=f"Evolution API {instance_id}",
             update_interval=SCAN_INTERVAL,
         )
@@ -85,6 +88,7 @@ class EvolutionApiConnectionSensor(CoordinatorEntity, SensorEntity):
 
     _attr_has_entity_name = True
     _attr_icon = "mdi:whatsapp"
+    _unrecorded_attributes = frozenset({"profile_picture"})
 
     def __init__(
         self,
@@ -149,6 +153,7 @@ class EvolutionApiGroupsSensor(SensorEntity):
     _attr_has_entity_name = True
     _attr_icon = "mdi:account-group"
     _attr_state_class = SensorStateClass.MEASUREMENT
+    _unrecorded_attributes = frozenset({"groups"})
 
     def __init__(
         self,

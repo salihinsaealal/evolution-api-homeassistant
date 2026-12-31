@@ -15,8 +15,6 @@ from homeassistant.core import HomeAssistant, ServiceCall, callback
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
-PLATFORMS = [Platform.SENSOR, Platform.BUTTON, Platform.MEDIA_PLAYER]
-
 from .api import EvolutionApiClient, EvolutionApiError
 from .storage import EvolutionApiStorage
 from .const import (
@@ -54,6 +52,7 @@ from .const import (
     DEFAULT_VERIFY_SSL,
     DOMAIN,
     SERVICE_CHECK_NUMBER,
+    SERVICE_REFRESH_GROUPS,
     SERVICE_SEND_AUDIO,
     SERVICE_SEND_CONTACT,
     SERVICE_SEND_LOCATION,
@@ -64,7 +63,7 @@ from .const import (
     SERVICE_SEND_TEXT,
 )
 
-SERVICE_REFRESH_GROUPS = "refresh_groups"
+PLATFORMS = [Platform.SENSOR, Platform.BUTTON, Platform.MEDIA_PLAYER]
 
 _LOGGER = logging.getLogger(__name__)
 
