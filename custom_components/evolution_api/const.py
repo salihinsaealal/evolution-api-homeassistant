@@ -1,7 +1,7 @@
 """Constants for the Evolution API integration."""
 from typing import Final
 
-# Integration domain - used as the key for storing data in hass.data
+# Integration domain
 DOMAIN: Final = "evolution_api"
 
 # Configuration keys
@@ -10,21 +10,27 @@ CONF_API_KEY: Final = "api_key"
 CONF_SERVER_URL: Final = "server_url"
 CONF_VERIFY_SSL: Final = "verify_ssl"
 
+# Saved recipients
+SUBENTRY_RECIPIENT: Final = "recipient"
+CONF_TARGET: Final = "target"
+CONF_KIND: Final = "kind"
+CONF_NAME: Final = "name"
+CONF_REFRESH: Final = "refresh"
+KIND_GROUP: Final = "group"
+KIND_PERSON: Final = "person"
+
 # Default configuration
-DEFAULT_NAME: Final = "Evolution API"
-DEFAULT_PORT: Final = 3000
 DEFAULT_VERIFY_SSL: Final = True
 DEFAULT_TIMEOUT: Final = 30
+# The server asks WhatsApp for every group, which is slow on large accounts.
+GROUPS_TIMEOUT: Final = 120
+
+# Events
+EVENT_CONNECTION_UPDATED: Final = f"{DOMAIN}_connection_updated"
+EVENT_GROUPS_UPDATED: Final = f"{DOMAIN}_groups_updated"
 
 # API endpoints - Instance Management
-API_ENDPOINT_GET_INFO: Final = "/"
-API_ENDPOINT_CREATE_INSTANCE: Final = "/instance/create"
-API_ENDPOINT_FETCH_INSTANCES: Final = "/instance/fetchInstances"
-API_ENDPOINT_INSTANCE_CONNECT: Final = "/instance/connect"
-API_ENDPOINT_RESTART_INSTANCE: Final = "/instance/restart"
 API_ENDPOINT_CONNECTION_STATE: Final = "/instance/connectionState"
-API_ENDPOINT_LOGOUT_INSTANCE: Final = "/instance/logout"
-API_ENDPOINT_DELETE_INSTANCE: Final = "/instance/delete"
 
 # API endpoints - Message Controller
 API_ENDPOINT_SEND_TEXT: Final = "/message/sendText"
@@ -35,26 +41,13 @@ API_ENDPOINT_SEND_LOCATION: Final = "/message/sendLocation"
 API_ENDPOINT_SEND_CONTACT: Final = "/message/sendContact"
 API_ENDPOINT_SEND_REACTION: Final = "/message/sendReaction"
 API_ENDPOINT_SEND_POLL: Final = "/message/sendPoll"
-API_ENDPOINT_SEND_LIST: Final = "/message/sendList"
-API_ENDPOINT_SEND_BUTTONS: Final = "/message/sendButtons"
-API_ENDPOINT_SEND_STATUS: Final = "/message/sendStatus"
 
 # API endpoints - Chat Controller
 API_ENDPOINT_CHECK_IS_WHATSAPP: Final = "/chat/whatsappNumbers"
-API_ENDPOINT_MARK_MESSAGE_READ: Final = "/chat/markMessageAsRead"
-API_ENDPOINT_MARK_MESSAGE_UNREAD: Final = "/chat/markMessageAsUnread"
-API_ENDPOINT_ARCHIVE_CHAT: Final = "/chat/archiveChat"
-API_ENDPOINT_DELETE_MESSAGE: Final = "/chat/deleteMessageForEveryone"
-API_ENDPOINT_SEND_PRESENCE: Final = "/chat/sendPresence"
-API_ENDPOINT_FETCH_PROFILE_PICTURE: Final = "/chat/fetchProfilePictureUrl"
+API_ENDPOINT_FIND_CONTACTS: Final = "/chat/findContacts"
 
 # API endpoints - Group Controller
 API_ENDPOINT_FETCH_ALL_GROUPS: Final = "/group/fetchAllGroups"
-API_ENDPOINT_FIND_GROUP: Final = "/group/findGroupInfos"
-API_ENDPOINT_GROUP_PARTICIPANTS: Final = "/group/participants"
-
-# API endpoints - Profile
-API_ENDPOINT_FETCH_PROFILE: Final = "/chat/fetchProfile"
 
 # Service names
 SERVICE_SEND_TEXT: Final = "send_text"
@@ -69,10 +62,10 @@ SERVICE_CHECK_NUMBER: Final = "check_number"
 SERVICE_REFRESH_GROUPS: Final = "refresh_groups"
 
 # Service attributes
-ATTR_TARGET: Final = "target" # <--- NEW: Unified Target
+ATTR_TARGET: Final = "target"
+ATTR_RECIPIENT: Final = "recipient"
 ATTR_INSTANCE_ID: Final = "instance_id"
-ATTR_PHONE_NUMBER: Final = "phone_number" # Kept for check_number
-ATTR_GROUP_ID: Final = "group_id"
+ATTR_PHONE_NUMBER: Final = "phone_number"
 ATTR_MESSAGE: Final = "message"
 ATTR_MEDIA_URL: Final = "media_url"
 ATTR_MEDIA_TYPE: Final = "media_type"
@@ -90,21 +83,10 @@ ATTR_CONTACT_EMAIL: Final = "contact_email"
 ATTR_CONTACT_ORG: Final = "contact_organization"
 ATTR_MESSAGE_ID: Final = "message_id"
 ATTR_REACTION: Final = "reaction"
+ATTR_FROM_ME: Final = "from_me"
 ATTR_POLL_NAME: Final = "poll_name"
 ATTR_POLL_OPTIONS: Final = "poll_options"
 ATTR_POLL_MAX_SELECTIONS: Final = "max_selections"
 ATTR_DELAY: Final = "delay"
 ATTR_LINK_PREVIEW: Final = "link_preview"
 ATTR_MENTION_ALL: Final = "mention_all"
-ATTR_MENTIONED: Final = "mentioned"
-
-# Media types
-MEDIA_TYPE_IMAGE: Final = "image"
-MEDIA_TYPE_VIDEO: Final = "video"
-MEDIA_TYPE_DOCUMENT: Final = "document"
-
-# Presence types
-PRESENCE_AVAILABLE: Final = "available"
-PRESENCE_COMPOSING: Final = "composing"
-PRESENCE_RECORDING: Final = "recording"
-PRESENCE_PAUSED: Final = "paused"

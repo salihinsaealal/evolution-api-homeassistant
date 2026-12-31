@@ -3,15 +3,23 @@ send_text:
   description: Send a text message via WhatsApp. Use this service in automations to
     send notifications to any WhatsApp number or group.
   fields:
-    # --- UNIFIED TARGET ---
     target:
       name: Target
-      description: The recipient's phone number (e.g., 1234567890) or Group JID (e.g., 123...@g.us).
-      required: true
+      description: The recipient's phone number (e.g., 1234567890) or Group JID (e.g., 123...@g.us). Use either this or Recipient.
+      required: false
       example: "1234567890"
       selector:
         text:
-    # ----------------------
+    recipient:
+      name: Recipient
+      description: A saved recipient, instead of Target. The message goes through the server and instance it was added to, so leave Instance ID empty.
+      required: false
+      example: notify.whatsapp_family_group
+      selector:
+        entity:
+          filter:
+            - integration: evolution_api
+              domain: notify
     instance_id:
       name: Instance ID
       description: Override the default configured instance ID for this message.
@@ -56,15 +64,25 @@ send_text:
         boolean:
 send_media:
   name: Send Media
-  description: Send an image, video, or document via WhatsApp. Supports URLs, local files (/config/...), media-source://, or base64.
+  description: Send an image, video, or document via WhatsApp. Supports URLs, local files (/config/...) and local media (media-source://).
   fields:
     target:
       name: Target
-      description: The recipient's phone number or Group JID.
-      required: true
+      description: The recipient's phone number or Group JID. Use either this or Recipient.
+      required: false
       example: "1234567890"
       selector:
         text:
+    recipient:
+      name: Recipient
+      description: A saved recipient, instead of Target. The message goes through the server and instance it was added to, so leave Instance ID empty.
+      required: false
+      example: notify.whatsapp_family_group
+      selector:
+        entity:
+          filter:
+            - integration: evolution_api
+              domain: notify
     instance_id:
       name: Instance ID
       description: Override the default configured instance ID for this message.
@@ -73,7 +91,7 @@ send_media:
         text:
     media_url:
       name: Media URL/Path
-      description: URL, local path (/config/...), or media-source:// URI.
+      description: URL, local path (/config/...), or media-source:// URI of local media.
       required: true
       example: https://example.com/image.jpg
       selector:
@@ -126,11 +144,21 @@ send_audio:
   fields:
     target:
       name: Target
-      description: The recipient's phone number or Group JID.
-      required: true
+      description: The recipient's phone number or Group JID. Use either this or Recipient.
+      required: false
       example: "1234567890"
       selector:
         text:
+    recipient:
+      name: Recipient
+      description: A saved recipient, instead of Target. The message goes through the server and instance it was added to, so leave Instance ID empty.
+      required: false
+      example: notify.whatsapp_family_group
+      selector:
+        entity:
+          filter:
+            - integration: evolution_api
+              domain: notify
     instance_id:
       name: Instance ID
       description: Override the default configured instance ID for this message.
@@ -139,7 +167,7 @@ send_audio:
         text:
     audio_url:
       name: Audio URL/Path
-      description: URL, local path (/config/...), or media-source:// URI.
+      description: URL, local path (/config/...), or media-source:// URI of local media or text-to-speech.
       required: true
       example: https://example.com/audio.mp3
       selector:
@@ -163,11 +191,21 @@ send_sticker:
   fields:
     target:
       name: Target
-      description: The recipient's phone number or Group JID.
-      required: true
+      description: The recipient's phone number or Group JID. Use either this or Recipient.
+      required: false
       example: "1234567890"
       selector:
         text:
+    recipient:
+      name: Recipient
+      description: A saved recipient, instead of Target. The message goes through the server and instance it was added to, so leave Instance ID empty.
+      required: false
+      example: notify.whatsapp_family_group
+      selector:
+        entity:
+          filter:
+            - integration: evolution_api
+              domain: notify
     instance_id:
       name: Instance ID
       description: Override the default configured instance ID for this message.
@@ -176,7 +214,7 @@ send_sticker:
         text:
     sticker_url:
       name: Sticker URL
-      description: URL to the sticker (WebP format) or base64 encoded content
+      description: URL, local path (/config/...), or media-source:// URI of local media. WebP format recommended.
       required: true
       example: https://example.com/sticker.webp
       selector:
@@ -201,11 +239,21 @@ send_location:
   fields:
     target:
       name: Target
-      description: The recipient's phone number or Group JID.
-      required: true
+      description: The recipient's phone number or Group JID. Use either this or Recipient.
+      required: false
       example: "1234567890"
       selector:
         text:
+    recipient:
+      name: Recipient
+      description: A saved recipient, instead of Target. The message goes through the server and instance it was added to, so leave Instance ID empty.
+      required: false
+      example: notify.whatsapp_family_group
+      selector:
+        entity:
+          filter:
+            - integration: evolution_api
+              domain: notify
     instance_id:
       name: Instance ID
       description: Override the default configured instance ID for this message.
@@ -259,11 +307,21 @@ send_contact:
   fields:
     target:
       name: Target
-      description: The recipient's phone number or Group JID.
-      required: true
+      description: The recipient's phone number or Group JID. Use either this or Recipient.
+      required: false
       example: "1234567890"
       selector:
         text:
+    recipient:
+      name: Recipient
+      description: A saved recipient, instead of Target. The message goes through the server and instance it was added to, so leave Instance ID empty.
+      required: false
+      example: notify.whatsapp_family_group
+      selector:
+        entity:
+          filter:
+            - integration: evolution_api
+              domain: notify
     instance_id:
       name: Instance ID
       description: Override the default configured instance ID for this message.
@@ -306,11 +364,21 @@ send_reaction:
   fields:
     target:
       name: Target
-      description: The chat's phone number or Group JID.
-      required: true
+      description: The chat's phone number or Group JID. Use either this or Recipient.
+      required: false
       example: "1234567890"
       selector:
         text:
+    recipient:
+      name: Recipient
+      description: A saved recipient, instead of Target. The message goes through the server and instance it was added to, so leave Instance ID empty.
+      required: false
+      example: notify.whatsapp_family_group
+      selector:
+        entity:
+          filter:
+            - integration: evolution_api
+              domain: notify
     instance_id:
       name: Instance ID
       description: Override the default configured instance ID for this message.
@@ -331,6 +399,13 @@ send_reaction:
       example: 👍
       selector:
         text:
+    from_me:
+      name: My Message
+      description: Turn this off when reacting to a message the other person sent in a private chat.
+      required: false
+      default: true
+      selector:
+        boolean:
 send_poll:
   name: Send Poll
   description: Create and send a poll to gather opinions via WhatsApp. Perfect for
@@ -338,11 +413,21 @@ send_poll:
   fields:
     target:
       name: Target
-      description: The recipient's phone number or Group JID.
-      required: true
+      description: The recipient's phone number or Group JID. Use either this or Recipient.
+      required: false
       example: "1234567890"
       selector:
         text:
+    recipient:
+      name: Recipient
+      description: A saved recipient, instead of Target. The message goes through the server and instance it was added to, so leave Instance ID empty.
+      required: false
+      example: notify.whatsapp_family_group
+      selector:
+        entity:
+          filter:
+            - integration: evolution_api
+              domain: notify
     instance_id:
       name: Instance ID
       description: Override the default configured instance ID for this message.

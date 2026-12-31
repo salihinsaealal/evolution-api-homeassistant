@@ -5,80 +5,47 @@ import logging
 from typing import Any
 
 from homeassistant.components.media_player import (
+    MediaPlayerDeviceClass,
     MediaPlayerEntity,
     MediaPlayerEntityFeature,
-    MediaPlayerDeviceClass,
     MediaPlayerState,
 )
-from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers.entity import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
-# Import the helper from your existing __init__.py
-from . import get_media_content
-from .api import EvolutionApiClient, EvolutionApiError
-from .const import CONF_INSTANCE_ID, CONF_SERVER_URL, DOMAIN
+from .api import EvolutionApiError
+from .coordinator import EvolutionApiConfigEntry
+from .entity import EvolutionApiEntity
+from .media import get_media_content
 
 _LOGGER = logging.getLogger(__name__)
+
+PARALLEL_UPDATES = 0
 
 
 async def async_setup_entry(
     hass: HomeAssistant,
-    entry: ConfigEntry,
+    entry: EvolutionApiConfigEntry,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
-    """Set up Evolution API media player."""
-    client: EvolutionApiClient = hass.data[DOMAIN][entry.entry_id]["client"]
-    instance_id = entry.data[CONF_INSTANCE_ID]
-    server_url = entry.data[CONF_SERVER_URL]
-
-    async_add_entities(
-        [EvolutionApiMediaPlayer(hass, client, entry, instance_id, server_url)]
-    )
+    """Set up the media player of a config entry."""
+    async_add_entities([EvolutionApiMediaPlayer(entry)])
 
 
-class EvolutionApiMediaPlayer(MediaPlayerEntity):
-    """Representation of the Evolution API Instance as a Media Player."""
+class EvolutionApiMediaPlayer(EvolutionApiEntity, MediaPlayerEntity):
+    """The instance as a media player that sends voice notes."""
 
-    _attr_has_entity_name = True
-    _attr_name = "Voice Speaker"
+    _attr_translation_key = "voice_speaker"
     _attr_icon = "mdi:whatsapp"
     _attr_device_class = MediaPlayerDeviceClass.SPEAKER
     _attr_supported_features = MediaPlayerEntityFeature.PLAY_MEDIA
 
-    def __init__(
-        self,
-        hass: HomeAssistant,
-        client: EvolutionApiClient,
-        entry: ConfigEntry,
-        instance_id: str,
-        server_url: str,
-    ) -> None:
+    def __init__(self, entry: EvolutionApiConfigEntry) -> None:
         """Initialize the media player."""
-        self.hass = hass
-        self._client = client
-        self._entry = entry
-        self._default_instance_id = instance_id
-        self._server_url = server_url
+        super().__init__(entry)
+        self._client = entry.runtime_data.client
         self._attr_unique_id = f"{entry.entry_id}_mediaplayer"
         self._attr_state = MediaPlayerState.IDLE
-
-    @property
-    def device_info(self) -> DeviceInfo:
-        """Return device information."""
-        return DeviceInfo(
-            identifiers={(DOMAIN, self._entry.entry_id)},
-            name=f"Evolution API ({self._default_instance_id})",
-            manufacturer="Evolution API",
-            model="WhatsApp Instance",
-            configuration_url=self._server_url,
-        )
-
-    @property
-    def state(self) -> MediaPlayerState:
-        """Return the state of the device."""
-        return self._attr_state
 
     # Supported media types for audio sending
     SUPPORTED_MEDIA_TYPES = {"music", "audio", "voice", "sound"}
@@ -87,10 +54,10 @@ class EvolutionApiMediaPlayer(MediaPlayerEntity):
         self, media_type: str, media_id: str, **kwargs: Any
     ) -> None:
         """Play media (Send Audio to WhatsApp).
-        
+
         Note: This media player only supports audio content. The media_type
         parameter is validated but the actual content is always sent as audio.
-        
+
         Required in 'extra':
             - target: WhatsApp phone number or Group JID
         Optional in 'extra':
@@ -103,7 +70,7 @@ class EvolutionApiMediaPlayer(MediaPlayerEntity):
                 "This media player only sends audio to WhatsApp. Proceeding anyway.",
                 media_type, self.SUPPORTED_MEDIA_TYPES
             )
-        
+
         # 1. Extract Target & Instance from 'extra' data
         extra = kwargs.get("extra", {})
         target = extra.get("target")
@@ -117,8 +84,8 @@ class EvolutionApiMediaPlayer(MediaPlayerEntity):
             return
 
         _LOGGER.debug(
-            "Sending audio to %s via instance %s (media_type: %s)", 
-            target, instance_override or self._default_instance_id, media_type
+            "Sending audio to %s via instance %s (media_type: %s)",
+            target, instance_override or self._instance_id, media_type
         )
         self._attr_state = MediaPlayerState.PLAYING
         self.async_write_ha_state()
@@ -126,7 +93,7 @@ class EvolutionApiMediaPlayer(MediaPlayerEntity):
         try:
             # 2. Resolve the media (handle local files, TTS URLs, media-source://)
             processed_audio = await get_media_content(self.hass, media_id)
-            
+
             if not processed_audio:
                 _LOGGER.error("Failed to process audio URL: %s", media_id)
                 self._attr_state = MediaPlayerState.IDLE

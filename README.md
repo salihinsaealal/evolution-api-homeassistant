@@ -1,759 +1,393 @@
-# Evolution API Integration for Home Assistant
+# Evolution API for Home Assistant
 
-[![hacs_badge](https://img.shields.io/badge/HACS-Custom-orange.svg)](https://github.com/custom-components/hacs)
-[![GitHub Release](https://img.shields.io/github/v/release/salihinsaealal/evolution-api-homeassistant)](https://github.com/salihinsaealal/evolution-api-homeassistant/releases)
+[![HACS](https://img.shields.io/badge/HACS-Custom-orange.svg)](https://github.com/hacs/integration)
+[![Release](https://img.shields.io/github/v/release/salihinsaealal/evolution-api-homeassistant)](https://github.com/salihinsaealal/evolution-api-homeassistant/releases)
 
-A robust Home Assistant integration for [Evolution API](https://evolution-api.com/) that enables WhatsApp messaging automation directly from your smart home.
+This integration sends WhatsApp messages from Home Assistant through your own [Evolution API](https://evolution-api.com/) server. Save the people and groups you write to, then use them in automations like any other notification target. It can also send photos, videos, documents, voice notes, stickers, locations, contact cards, polls and reactions.
 
-## Features
+It only sends. Incoming messages are not supported.
 
-- 🚀 **Easy Setup** - Configure through Home Assistant UI with connection validation
-- 📱 **Multiple Message Types** - Text, images, videos, documents, audio, stickers, locations, contacts, and polls
-- 👥 **Group Support** - Send messages to WhatsApp groups
-- ⚡ **Automation Ready** - All services available for automations, scripts, and scenes
-- 🔒 **Secure** - API credentials stored securely in Home Assistant
-- 📊 **Entity Support** - Connection status sensor, groups sensor, and refresh buttons
-- 🔊 **Media Player** - Voice Speaker entity for sending audio via WhatsApp
-- 🎯 **Multi-Instance** - Override instance per service call with `instance_id`
+## Requirements
 
----
+- Home Assistant 2025.3 or newer.
+- An Evolution API v2 server that Home Assistant can reach, with an instance that is connected to WhatsApp.
+- The name of that instance, and an API key: either the server's global key or the instance's own.
 
-## Table of Contents
-
-- [Installation](#installation)
-- [Configuration](#configuration)
-- [Entities](#entities)
-- [Services](#services)
-- [Sending to Groups](#sending-to-groups)
-- [Automation Examples](#automation-examples)
-- [Voice Speaker (Media Player)](#voice-speaker-media-player)
-- [Migration from v1.1.x](#migration-from-v11x)
-- [Troubleshooting](#troubleshooting)
-
----
+Evolution API 2.3.8 is recommended. Earlier 2.3 versions can lose the WhatsApp connection about every 50 minutes. Version 2.4.0 has the same fix, but see [Limitations](#limitations) before you update to it.
 
 ## Installation
 
-### HACS (Recommended)
+### HACS
 
-1. Open HACS in Home Assistant
-2. Click on "Integrations"
-3. Click the three dots → "Custom repositories"
-4. Add `https://github.com/salihinsaealal/evolution-api-homeassistant` as "Integration"
-5. Search for "Evolution API" and install
-6. Restart Home Assistant
+1. Open HACS, then choose **Custom repositories** from the three-dot menu.
+2. Add `https://github.com/salihinsaealal/evolution-api-homeassistant` with the type **Integration**.
+3. Search for "Evolution API", open it and download it.
+4. Restart Home Assistant.
 
-### Manual Installation
+### Manual
 
-1. Download `custom_components/evolution_api` from this repository
-2. Copy to your Home Assistant's `custom_components` directory
-3. Restart Home Assistant
+Copy the folder `custom_components/evolution_api` from this repository into the `custom_components` folder of your Home Assistant configuration, then restart Home Assistant.
 
----
+## Setup
 
-## Configuration
+Go to **Settings > Devices & services > Add integration** and choose **Evolution API**.
 
-1. Go to **Settings** → **Devices & Services**
-2. Click **+ Add Integration**
-3. Search for "Evolution API"
-4. Enter your details:
+| Field | What to enter |
+|---|---|
+| Server URL | The address of the server, starting with `http://` or `https://` |
+| Instance ID | The name of the instance, as shown in the Evolution API manager |
+| API Key | The server's global key or the key of the instance |
+| Verify SSL Certificate | Turn this off only if the server uses a self-signed certificate |
 
-| Field | Description | Example |
-|-------|-------------|---------|
-| Server URL | Evolution API server URL | `https://your-server.com` |
-| Instance ID | WhatsApp instance ID | `my-instance` |
-| API Key | Your API key | `your-api-key` |
-| Verify SSL | SSL certificate verification | `true` |
+Home Assistant checks the connection before it saves, so WhatsApp must be connected at that moment. For a second instance or server, add the integration again.
 
-> ⚠️ Make sure your WhatsApp instance is connected (QR code scanned) before setup.
+## Recipients
 
----
+A recipient is a person or group saved under a name.
+
+1. Go to **Settings > Devices & services > Evolution API** and choose **Add recipient**.
+2. Choose **Group** or **Person**.
+3. Pick one from the list, or type a phone number or group ID. The first list of groups can take up to two minutes.
+4. Leave the name blank to use the one from the list. A name is required for a value you typed.
+
+Each recipient becomes a notify entity, such as `notify.whatsapp_family_group`. You can change its name or number later and the entity stays the same. If you change the entity ID itself, update the automations that use it.
+
+A recipient always sends through the server and instance it was added to.
+
+### Numbers and group IDs
+
+You can also send without saving a recipient by putting a number or group ID in `target`.
+
+| Type | Format |
+|---|---|
+| Phone number | Country code and number, digits only: `15551234567` |
+| Group ID | `120363000000000000@g.us` |
+
+Evolution API ignores `+`, spaces, brackets and hyphens in a phone number. It adds a missing `@g.us` only when the ID has 18 digits or more, so it is safer to write it out.
+
+To find a group ID, press the **Refresh Groups** button. Then open the Groups sensor under **Developer tools > States** and look in its `groups` attribute. It lists only the first 50 groups; **Add recipient** lists them all.
+
+## Sending
+
+### Text to a recipient
+
+Use the notify entity. This is all most automations need.
+
+```yaml
+action: notify.send_message
+target:
+  entity_id: notify.whatsapp_family_group
+data:
+  title: Front door
+  message: The door has been open for ten minutes.
+```
+
+The title is optional and appears in bold above the message.
+
+### Actions
+
+Use the integration's own actions for everything else. They are also in the automation editor, so you do not have to write YAML.
+
+| Action | Required | Optional |
+|---|---|---|
+| `evolution_api.send_text` | `message` | `link_preview`, `mention_all`, `delay` |
+| `evolution_api.send_media` | `media_url`, `media_type` | `caption`, `filename`, `delay` |
+| `evolution_api.send_audio` | `audio_url` | `delay` |
+| `evolution_api.send_sticker` | `sticker_url` | `delay` |
+| `evolution_api.send_location` | `latitude`, `longitude` | `name`, `address`, `delay` |
+| `evolution_api.send_contact` | `contact_name`, `contact_phone` | `contact_email`, `contact_organization` |
+| `evolution_api.send_poll` | `poll_name`, `poll_options` | `max_selections`, `delay` |
+| `evolution_api.send_reaction` | `message_id`, `reaction` | `from_me` |
+| `evolution_api.check_number` | `phone_number` | |
+| `evolution_api.refresh_groups` | | |
+
+Every `send_` action also needs exactly one of these:
+
+- `recipient`: the notify entity of a saved recipient.
+- `target`: a phone number or group ID. The message goes through the first server you added that is loaded. Add `instance_id` to use another instance on that same server; the API key must be valid for it. To reach a different server, use a recipient.
+
+`instance_id` cannot be combined with `recipient`.
+
+Details of some fields:
+
+- `link_preview` is on unless you set it to `false`.
+- `mention_all` notifies everyone in a group. It is off by default and does nothing in a private chat.
+- `delay` is in milliseconds. The other person sees you typing or recording during that time. The action finishes only after the delay, so the next step of an automation waits for it too.
+- `media_type` is `image`, `video` or `document`.
+- `filename` is the name the other person sees. Always set it for a document, with the extension, because the file type is taken from it.
+- `contact_phone` must be at least 10 characters, so include the country code.
+- `poll_options` is one line of 2 to 10 different options, separated by commas. `max_selections` is 1 by default and can be up to 10.
+- `from_me` is on by default. Turn it off to react to a message the other person sent in a private chat.
+
+### Files
+
+`media_url`, `audio_url` and `sticker_url` accept:
+
+- **A web address.** The Evolution API server downloads it, so the link must work from there and open without signing in.
+- **A path on the Home Assistant machine**, such as `/config/www/snapshot.jpg`. Home Assistant reads the file and sends it along.
+- **A media source**, for local media, or text-to-speech for audio:
+  - `media-source://media_source/local/chime.mp3` is the file `chime.mp3` in the **My media** folder.
+  - `media-source://tts/tts.piper?message=Dinner` speaks "Dinner" with the entity `tts.piper`.
+
+Base64 data is not accepted.
+
+### Examples
+
+Send a camera snapshot when someone rings the doorbell:
+
+```yaml
+triggers:
+  - trigger: state
+    entity_id: binary_sensor.doorbell
+    to: "on"
+actions:
+  - action: camera.snapshot
+    target:
+      entity_id: camera.front_door
+    data:
+      filename: /config/www/doorbell.jpg
+  - action: evolution_api.send_media
+    data:
+      recipient: notify.whatsapp_family_group
+      media_url: /config/www/doorbell.jpg
+      media_type: image
+      caption: Someone is at the door
+```
+
+Files in `/config/www` can be opened by anyone who can reach your Home Assistant and knows the file name.
+
+Send a document to a number that is not saved:
+
+```yaml
+action: evolution_api.send_media
+data:
+  target: "15551234567"
+  media_url: https://example.com/report.pdf
+  media_type: document
+  filename: Monthly report.pdf
+```
+
+Speak a message as a voice note. Replace `tts.piper` with your own text-to-speech entity:
+
+```yaml
+action: evolution_api.send_audio
+data:
+  recipient: notify.whatsapp_family_group
+  audio_url: media-source://tts/tts.piper?message=Dinner is ready
+```
+
+Send a sticker. WebP works best:
+
+```yaml
+action: evolution_api.send_sticker
+data:
+  recipient: notify.whatsapp_family_group
+  sticker_url: https://example.com/sticker.webp
+```
+
+Send where someone is:
+
+```yaml
+action: evolution_api.send_location
+data:
+  recipient: notify.whatsapp_family_group
+  latitude: "{{ state_attr('person.john', 'latitude') }}"
+  longitude: "{{ state_attr('person.john', 'longitude') }}"
+  name: John
+```
+
+Send a contact card:
+
+```yaml
+action: evolution_api.send_contact
+data:
+  recipient: notify.whatsapp_family_group
+  contact_name: Jane Doe
+  contact_phone: "+15557654321"
+  contact_organization: Example Plumbing
+```
+
+Ask a question:
+
+```yaml
+action: evolution_api.send_poll
+data:
+  recipient: notify.whatsapp_family_group
+  poll_name: What's for dinner?
+  poll_options: Pizza, Sushi, Tacos
+```
+
+### Using the response
+
+The `send_` actions can return the ID of the message. This example reports an open door, then adds a check mark to the same message once the door is closed:
+
+```yaml
+sequence:
+  - action: evolution_api.send_text
+    data:
+      recipient: notify.whatsapp_family_group
+      message: The garage door is open.
+    response_variable: sent
+  - wait_for_trigger:
+      - trigger: state
+        entity_id: binary_sensor.garage_door
+        to: "off"
+  - action: evolution_api.send_reaction
+    data:
+      recipient: notify.whatsapp_family_group
+      message_id: "{{ sent.message_id }}"
+      reaction: "✅"
+```
+
+The response contains `message_id` and `chat_id`. Either is empty (`null`) if the server did not return it. To remove a reaction, send it again with `reaction: ""`.
+
+Some Brazilian, Mexican and Argentine numbers exist in two forms, with and without an extra digit. The server may then refuse the reaction although the message arrived. In that case, replace the `recipient` line of the reaction with `target: "{{ sent.chat_id }}"`. Like every `target`, this goes through the first server, so it only works if the message was sent through that server too.
+
+`check_number` asks the first server about a phone number and returns the answer. In this example, `check.results[0].exists` tells whether it is on WhatsApp:
+
+```yaml
+action: evolution_api.check_number
+data:
+  phone_number: "15551234567"
+response_variable: check
+```
+
+`refresh_groups` returns nothing. It updates the Groups sensor of every server. If some servers fail, that is only written to the log; the action reports an error when all of them fail.
+
+### Voice speaker
+
+Each instance also has a media player that sends audio as a voice note. It is meant for tools that can only call `media_player.play_media`; otherwise `send_audio` is simpler. The number or group ID goes under `extra`, which is only available in YAML:
+
+```yaml
+action: media_player.play_media
+target:
+  entity_id: media_player.evolution_api_main_voice_speaker
+data:
+  media_content_id: https://example.com/message.mp3
+  media_content_type: music
+  extra:
+    target: "15551234567"
+```
+
+`extra` can also contain `instance_id`. The speaker accepts the same kinds of [files](#files) as the actions, but only audio. If sending fails, the reason is only written to the Home Assistant log.
 
 ## Entities
 
-### Sensors
-
-| Entity | Description |
-|--------|-------------|
-| `sensor.evolution_api_*_connection_status` | WhatsApp connection state (`open`, `close`, `connecting`) |
-| `sensor.evolution_api_*_groups` | Number of groups (group list in attributes) |
-
-### Buttons
-
-| Entity | Description |
-|--------|-------------|
-| `button.evolution_api_*_refresh_groups` | Fetch latest groups list |
-| `button.evolution_api_*_refresh_connection` | Refresh connection status |
-
-### Media Player
-
-| Entity | Description |
-|--------|-------------|
-| `media_player.evolution_api_*_voice_speaker` | Send audio to WhatsApp via `media_player.play_media` |
-
----
-
-## Services
-
-All messaging services use a unified `target` field for the recipient (phone number or Group JID).
-
-> **v1.2.1 Change**: The `phone_number` and `group_id` fields have been replaced with a single `target` field. See [Migration from v1.1.x](#migration-from-v11x) for details.
-
-### `evolution_api.send_text`
-
-Send a text message.
-
-| Parameter | Required | Description |
-|-----------|----------|-------------|
-| `target` | **Yes** | Phone number (e.g., `1234567890`) or Group JID (e.g., `123456789@g.us`) |
-| `message` | **Yes** | Text message to send |
-| `instance_id` | No | Override default instance for this message |
-| `link_preview` | No | Show URL preview (default: `true`) |
-| `mention_all` | No | Mention everyone in group (default: `false`) |
-| `delay` | No | Delay in ms before sending |
-
-```yaml
-# Send to phone
-service: evolution_api.send_text
-data:
-  target: "1234567890"
-  message: "Hello from Home Assistant! 👋"
-  link_preview: true
-```
-
-```yaml
-# Send to group
-service: evolution_api.send_text
-data:
-  target: "120363418454200327@g.us"
-  message: "Hello everyone!"
-  mention_all: true
-```
-
-```yaml
-# Send via specific instance
-service: evolution_api.send_text
-data:
-  target: "1234567890"
-  message: "Hello!"
-  instance_id: "my_other_instance"
-```
-
----
-
-### `evolution_api.send_media`
-
-Send image, video, or document.
-
-| Parameter | Required | Description |
-|-----------|----------|-------------|
-| `target` | **Yes** | Phone number or Group JID |
-| `media_url` | **Yes** | URL, local path (`/config/...`), or `media-source://` URI |
-| `media_type` | **Yes** | `image`, `video`, or `document` |
-| `caption` | No | Caption text |
-| `filename` | No | Filename (for documents) |
-| `instance_id` | No | Override default instance |
-| `delay` | No | Delay in ms |
-
-```yaml
-# Send image from URL
-service: evolution_api.send_media
-data:
-  target: "1234567890"
-  media_url: "https://example.com/photo.jpg"
-  media_type: "image"
-  caption: "Beautiful sunset! 🌅"
-```
-
-```yaml
-# Send local file
-service: evolution_api.send_media
-data:
-  target: "1234567890"
-  media_url: "/config/www/snapshot.jpg"
-  media_type: "image"
-  caption: "Camera snapshot"
-```
-
-```yaml
-# Send document
-service: evolution_api.send_media
-data:
-  target: "1234567890"
-  media_url: "https://example.com/report.pdf"
-  media_type: "document"
-  filename: "Monthly_Report.pdf"
-```
-
-```yaml
-# Send to group
-service: evolution_api.send_media
-data:
-  target: "120363418454200327@g.us"
-  media_url: "https://example.com/image.jpg"
-  media_type: "image"
-  caption: "Sharing with the group!"
-```
-
----
-
-### `evolution_api.send_audio`
-
-Send audio/voice message.
-
-| Parameter | Required | Description |
-|-----------|----------|-------------|
-| `target` | **Yes** | Phone number or Group JID |
-| `audio_url` | **Yes** | URL, local path (`/config/...`), or `media-source://` URI |
-| `instance_id` | No | Override default instance |
-| `delay` | No | Delay in ms |
-
-```yaml
-# Send audio from URL
-service: evolution_api.send_audio
-data:
-  target: "1234567890"
-  audio_url: "https://example.com/voice.mp3"
-```
-
-```yaml
-# Send local audio file
-service: evolution_api.send_audio
-data:
-  target: "1234567890"
-  audio_url: "/config/audio/alert.mp3"
-```
-
-```yaml
-# Send TTS via media-source
-service: evolution_api.send_audio
-data:
-  target: "1234567890"
-  audio_url: "media-source://tts/cloud_say?message=Hello"
-```
-
----
-
-### `evolution_api.send_sticker`
-
-Send a sticker (WebP format).
-
-| Parameter | Required | Description |
-|-----------|----------|-------------|
-| `target` | **Yes** | Phone number or Group JID |
-| `sticker_url` | **Yes** | URL, local path, or `media-source://` URI |
-| `instance_id` | No | Override default instance |
-| `delay` | No | Delay in ms |
-
-```yaml
-service: evolution_api.send_sticker
-data:
-  target: "1234567890"
-  sticker_url: "https://example.com/sticker.webp"
-```
-
----
-
-### `evolution_api.send_location`
-
-Send a location pin.
-
-| Parameter | Required | Description |
-|-----------|----------|-------------|
-| `target` | **Yes** | Phone number or Group JID |
-| `latitude` | **Yes** | Latitude (-90 to 90) |
-| `longitude` | **Yes** | Longitude (-180 to 180) |
-| `name` | No | Location name |
-| `address` | No | Full address |
-| `instance_id` | No | Override default instance |
-| `delay` | No | Delay in ms |
-
-```yaml
-service: evolution_api.send_location
-data:
-  target: "1234567890"
-  latitude: 37.7749
-  longitude: -122.4194
-  name: "San Francisco"
-  address: "San Francisco, CA, USA"
-```
-
-```yaml
-# Send home location using template
-service: evolution_api.send_location
-data:
-  target: "1234567890"
-  latitude: "{{ state_attr('zone.home', 'latitude') }}"
-  longitude: "{{ state_attr('zone.home', 'longitude') }}"
-  name: "My Home"
-```
-
----
-
-### `evolution_api.send_contact`
-
-Send a contact card (vCard).
-
-| Parameter | Required | Description |
-|-----------|----------|-------------|
-| `target` | **Yes** | Phone number or Group JID |
-| `contact_name` | **Yes** | Contact's full name |
-| `contact_phone` | **Yes** | Contact's phone number |
-| `contact_email` | No | Contact's email |
-| `contact_organization` | No | Contact's company |
-| `instance_id` | No | Override default instance |
-
-```yaml
-service: evolution_api.send_contact
-data:
-  target: "1234567890"
-  contact_name: "John Doe"
-  contact_phone: "+1987654321"
-  contact_email: "john@example.com"
-  contact_organization: "Acme Inc."
-```
-
----
-
-### `evolution_api.send_reaction`
-
-React to a message with emoji.
-
-| Parameter | Required | Description |
-|-----------|----------|-------------|
-| `target` | **Yes** | Chat's phone number or Group JID |
-| `message_id` | **Yes** | Message ID to react to |
-| `reaction` | **Yes** | Emoji (empty to remove) |
-| `instance_id` | No | Override default instance |
-
-```yaml
-# Add reaction
-service: evolution_api.send_reaction
-data:
-  target: "1234567890"
-  message_id: "BAE5F5A632EAE722"
-  reaction: "👍"
-```
-
-```yaml
-# Remove reaction
-service: evolution_api.send_reaction
-data:
-  target: "1234567890"
-  message_id: "BAE5F5A632EAE722"
-  reaction: ""
-```
-
----
-
-### `evolution_api.send_poll`
-
-Create and send a poll.
-
-| Parameter | Required | Description |
-|-----------|----------|-------------|
-| `target` | **Yes** | Phone number or Group JID |
-| `poll_name` | **Yes** | Poll question |
-| `poll_options` | **Yes** | Comma-separated options |
-| `max_selections` | No | Max selections (default: 1) |
-| `instance_id` | No | Override default instance |
-| `delay` | No | Delay in ms |
-
-```yaml
-# Single choice poll
-service: evolution_api.send_poll
-data:
-  target: "1234567890"
-  poll_name: "What's your favorite color?"
-  poll_options: "Red, Blue, Green, Yellow"
-  max_selections: 1
-```
-
-```yaml
-# Multiple choice poll to group
-service: evolution_api.send_poll
-data:
-  target: "120363418454200327@g.us"
-  poll_name: "Which toppings for pizza?"
-  poll_options: "Pepperoni, Mushrooms, Olives, Onions, Cheese"
-  max_selections: 3
-```
-
----
-
-### `evolution_api.check_number`
-
-Check if number is on WhatsApp.
-
-| Parameter | Required | Description |
-|-----------|----------|-------------|
-| `phone_number` | **Yes** | Phone to check |
-
-```yaml
-service: evolution_api.check_number
-data:
-  phone_number: "+1234567890"
-```
-
----
-
-### `evolution_api.refresh_groups`
-
-Fetch latest groups list.
-
-```yaml
-service: evolution_api.refresh_groups
-data: {}
-```
-
----
-
-## Sending to Groups
-
-### Step 1: Fetch Groups
-
-Press **"Refresh Groups"** button or call:
-```yaml
-service: evolution_api.refresh_groups
-```
-
-### Step 2: Find Group ID
-
-1. Go to **Developer Tools** → **States**
-2. Find `sensor.evolution_api_*_groups`
-3. Check **Attributes** → `groups` list
-4. Copy the `id` (e.g., `120363418454200327@g.us`)
-
-### Step 3: Use in Services
-
-```yaml
-service: evolution_api.send_text
-data:
-  target: "120363418454200327@g.us"
-  message: "Hello group!"
-```
-
-### Template Examples
-
-```yaml
-# Send to first group
-service: evolution_api.send_text
-data:
-  target: "{{ state_attr('sensor.evolution_api_myinstance_groups', 'groups')[0].id }}"
-  message: "Hello!"
-```
-
-```yaml
-# Find group by name
-service: evolution_api.send_text
-data:
-  target: >
-    {% set groups = state_attr('sensor.evolution_api_myinstance_groups', 'groups') %}
-    {% set family = groups | selectattr('name', 'equalto', 'Family') | first %}
-    {{ family.id if family else '' }}
-  message: "Hello family!"
-```
-
----
-
-## Automation Examples
-
-### 🚪 Door Alert
-
-```yaml
-automation:
-  - alias: "Door Open Alert"
-    trigger:
-      - platform: state
-        entity_id: binary_sensor.front_door
-        to: "on"
-    action:
-      - service: evolution_api.send_text
-        data:
-          target: "1234567890"
-          message: "🚪 Door opened at {{ now().strftime('%H:%M') }}"
-```
-
-### 📷 Motion Camera Snapshot
-
-```yaml
-automation:
-  - alias: "Motion - Send Camera"
-    trigger:
-      - platform: state
-        entity_id: binary_sensor.motion
-        to: "on"
-    action:
-      - service: camera.snapshot
-        target:
-          entity_id: camera.front
-        data:
-          filename: "/config/www/motion.jpg"
-      - delay: 2
-      - service: evolution_api.send_media
-        data:
-          target: "1234567890"
-          media_url: "/config/www/motion.jpg"
-          media_type: "image"
-          caption: "🚨 Motion detected!"
-```
-
-### 🌤️ Daily Weather
-
-```yaml
-automation:
-  - alias: "Daily Weather"
-    trigger:
-      - platform: time
-        at: "07:00:00"
-    action:
-      - service: evolution_api.send_text
-        data:
-          target: "1234567890"
-          message: >
-            🌤️ Good morning!
-            🌡️ Temp: {{ states('sensor.temperature') }}°C
-            💧 Humidity: {{ states('sensor.humidity') }}%
-```
-
-### 📍 Location on Leave
-
-```yaml
-automation:
-  - alias: "Send Location"
-    trigger:
-      - platform: state
-        entity_id: person.john
-        from: "home"
-    action:
-      - service: evolution_api.send_location
-        data:
-          target: "1234567890"
-          latitude: "{{ state_attr('person.john', 'latitude') }}"
-          longitude: "{{ state_attr('person.john', 'longitude') }}"
-          name: "Current Location"
-```
-
-### 🍕 Dinner Poll
-
-```yaml
-automation:
-  - alias: "Dinner Poll"
-    trigger:
-      - platform: time
-        at: "16:00:00"
-    action:
-      - service: evolution_api.send_poll
-        data:
-          target: "120363418454200327@g.us"
-          poll_name: "🍽️ What's for dinner?"
-          poll_options: "🍕 Pizza, 🍣 Sushi, 🌮 Tacos, 🍝 Pasta"
-```
-
-### 🔔 Doorbell with Image
-
-```yaml
-automation:
-  - alias: "Doorbell"
-    trigger:
-      - platform: state
-        entity_id: binary_sensor.doorbell
-        to: "on"
-    action:
-      - service: camera.snapshot
-        target:
-          entity_id: camera.doorbell
-        data:
-          filename: "/config/www/doorbell.jpg"
-      - delay: 1
-      - service: evolution_api.send_media
-        data:
-          target: "120363418454200327@g.us"
-          media_url: "/config/www/doorbell.jpg"
-          media_type: "image"
-          caption: "🔔 Someone at the door!"
-```
-
-### 🚨 Security Alert
-
-```yaml
-automation:
-  - alias: "Security Alert"
-    trigger:
-      - platform: state
-        entity_id: alarm_control_panel.home
-        to: "triggered"
-    action:
-      - service: evolution_api.send_text
-        data:
-          target: "1234567890"
-          message: "🚨 ALARM TRIGGERED at {{ now().strftime('%H:%M') }}!"
-      - service: evolution_api.send_text
-        data:
-          target: "120363418454200327@g.us"
-          message: "🚨 Home alarm triggered!"
-```
-
----
-
-## Format Reference
-
-### Phone Numbers
-
-| Format | Valid |
-|--------|-------|
-| `+1234567890` | ✅ |
-| `1234567890` | ✅ |
-| `+1 (234) 567-890` | ❌ |
-
-### Group IDs
-
-| Format | Valid |
-|--------|-------|
-| `120363418454200327@g.us` | ✅ |
-| `120363418454200327` | ✅ (auto-suffixed) |
-
----
-
-## Voice Speaker (Media Player)
-
-The integration exposes a **Voice Speaker** media player entity that allows you to send audio to WhatsApp using the standard `media_player.play_media` service.
-
-> **Note**: This is an advanced feature. For most use cases, `evolution_api.send_audio` is simpler and recommended.
-
-### When to Use Voice Speaker
-
-- Integrating with other systems that only support `media_player.play_media`
-- Using HA's media browser to send audio
-- Building generic media flows that target multiple speakers
-
-### Usage
-
-```yaml
-service: media_player.play_media
-target:
-  entity_id: media_player.evolution_api_myinstance_voice_speaker
-data:
-  media_content_id: "https://example.com/audio.mp3"
-  media_content_type: music
-  extra:
-    target: "1234567890"           # Required: phone or group JID
-    instance_id: "my_instance"     # Optional: override instance
-```
-
-### Supported Media Sources
-
-- HTTP/HTTPS URLs
-- Local paths (`/config/audio/file.mp3`)
-- Media source URIs (`media-source://tts/...`)
-
-### Important Notes
-
-- The `extra.target` field is **required** - this specifies the WhatsApp recipient
-- The `extra` block must be specified in YAML; the standard UI doesn't show these fields
-- Only audio content is supported (the media player sends via WhatsApp audio)
-
----
-
-## Migration from v1.1.x
-
-Version 1.2.x introduces breaking changes to service parameters. Here's how to update your automations:
-
-### Field Changes
-
-| Old Field | New Field | Notes |
-|-----------|-----------|-------|
-| `phone_number` | `target` | Use phone number directly (e.g., `1234567890`) |
-| `group_id` | `target` | Use Group JID directly (e.g., `123456789@g.us`) |
-| *(new)* | `instance_id` | Optional: override default instance per call |
-
-### Before (v1.1.x)
-
-```yaml
-service: evolution_api.send_text
-data:
-  phone_number: "+1234567890"
-  message: "Hello!"
-```
-
-```yaml
-service: evolution_api.send_text
-data:
-  group_id: "120363418454200327@g.us"
-  message: "Hello group!"
-```
-
-### After (v1.2.x)
-
-```yaml
-service: evolution_api.send_text
-data:
-  target: "1234567890"
-  message: "Hello!"
-```
-
-```yaml
-service: evolution_api.send_text
-data:
-  target: "120363418454200327@g.us"
-  message: "Hello group!"
-```
-
-### Services Affected
-
-All send services now use `target` instead of `phone_number`/`group_id`:
-
-- `evolution_api.send_text`
-- `evolution_api.send_media`
-- `evolution_api.send_audio`
-- `evolution_api.send_sticker`
-- `evolution_api.send_location`
-- `evolution_api.send_contact`
-- `evolution_api.send_reaction`
-- `evolution_api.send_poll`
-
-### New Features in v1.2.x
-
-1. **Unified `target` field** - simpler service calls
-2. **Per-call `instance_id`** - route messages to different instances
-3. **Smart media resolution** - use local paths (`/config/...`) and `media-source://` URIs
-4. **Voice Speaker media player** - send audio via `media_player.play_media`
-5. **`refresh_groups` service** - refresh groups from automations
-
----
+Each instance has these entities. `main` stands for your instance ID in lowercase, with underscores for spaces and symbols: `My Phone` becomes `my_phone`.
+
+| Entity | Purpose |
+|---|---|
+| `sensor.evolution_api_main_connection_status` | `open`, `connecting` or `close`. Checked every minute. `unavailable` if the check fails, `unknown` if the answer has no state. |
+| `sensor.evolution_api_main_groups` | Number of groups. The `groups` attribute lists the ID, name and size of the first 50. |
+| `button.evolution_api_main_refresh_groups` | Gets the list of groups again. The list is not refreshed automatically. |
+| `button.evolution_api_main_refresh_connection` | Checks the connection now. |
+| `media_player.evolution_api_main_voice_speaker` | Sends audio. See [Voice speaker](#voice-speaker). |
+
+Each recipient adds one notify entity, such as `notify.whatsapp_family_group`.
 
 ## Troubleshooting
 
-### Connection Failed
-- Check server URL includes `https://` or `http://`
-- Verify API key is correct
-- Ensure server is accessible
+### Setup fails
 
-### Instance Not Connected
-- Open Evolution API dashboard
-- Scan QR code with WhatsApp
-- Check Connection Status sensor
+- **Failed to connect:** check that the server URL starts with `http://` or `https://`, and that Home Assistant can reach it.
+- **Invalid API key:** check that the key belongs to this server or instance.
+- **Instance not found:** check the instance name and the server URL.
+- **Instance is not connected:** open the Evolution API manager and scan the QR code with your phone.
+- **Needs to be activated:** the server runs Evolution API 2.4.0 or newer. See [Limitations](#limitations).
 
-### Messages Not Sending
-- Verify phone number format
-- Check recipient has WhatsApp
-- Review Home Assistant logs
+### Home Assistant shows a warning
 
-### Groups Not Loading
-- Press "Refresh Groups" button
-- Ensure instance is connected
-- Check logs for errors
+A warning appears under **Settings > System > Repairs** when three checks in a row fail, which takes about three minutes. It goes away by itself once the problem is solved. These warnings, and the prompt for a new API key, rely on the Connection Status sensor: if you disable it, the connection is no longer checked regularly.
 
----
+- **WhatsApp is disconnected:** scan the QR code again in the Evolution API manager.
+- **The server is not responding:** check that the server is running and activated, and that the server URL and instance ID are correct.
 
-## Contributing
+### Home Assistant asks for a new API key
 
-Contributions welcome! Please submit a Pull Request.
+The server rejected the key. Enter the new one under **Settings > Devices & services**. Everything else is kept, including your recipients.
 
-## License
+The prompt can also appear although the key is right, for example after the server's database was down. Entering the same key again clears it.
 
-MIT License - see [LICENSE](LICENSE)
+### The server has a new address
 
-## Disclaimer
+Open **Settings > Devices & services > Evolution API** and choose **Reconfigure** from the three-dot menu of the server. The **Configure** button changes the same details. Your recipients are kept. The new details are saved only if the server answers and WhatsApp is connected.
 
-Not affiliated with WhatsApp or Meta. Use responsibly per WhatsApp's Terms of Service.
+### A message does not arrive
+
+- Look at the error in the automation's trace or under **Settings > System > Logs**.
+- Check that the number includes the country code. `check_number` tells whether it is on WhatsApp.
+- If a file fails, check that the Evolution API server can open the link.
+
+### Groups are missing
+
+Press **Refresh Groups**, or tick **Refresh list** when you add a recipient. WhatsApp must be connected. This can take up to two minutes.
+
+### Reporting a problem
+
+[Open an issue](https://github.com/salihinsaealal/evolution-api-homeassistant/issues) and attach the diagnostics file. You find **Download diagnostics** in the three-dot menu of the server, on the Evolution API page.
+
+From this integration, the file contains only its version, the SSL setting, the connection state, whether the last check worked, and how many groups and recipients there are. It has no API key, address, instance name, phone numbers or names. Home Assistant adds general information about your system, such as its version and your other custom integrations.
+
+Debug logs do contain phone numbers. Remove those before you share a log.
+
+## Limitations
+
+- Evolution API usually connects as a linked device, through an unofficial WhatsApp library. WhatsApp may change something that breaks it, or block a number that sends too much. Do not depend on it for safety alarms alone.
+- In a group you can only react to your own messages.
+- Evolution API 2.4.0 must be activated on its manager page before it answers. Until then, nothing can be sent.
+- Evolution API 2.4.0 refuses to download files from private network addresses, such as `http://192.168.1.10/photo.jpg`. Use a path on the Home Assistant machine instead, or set `OUTBOUND_ALLOW_PRIVATE_NETWORK=true` on the server.
+
+## Upgrading
+
+### To 1.3.0
+
+Your settings, entities and automations keep working. These things changed:
+
+- Home Assistant 2025.3 is the minimum. On an older version, keep the release you have.
+- With several servers, `refresh_groups` gets the groups of each server. Before, every server was given the groups of the first one.
+- `refresh_groups` treats an unreadable list as a failure and keeps the previous one. Before, it stored an empty list. The action reports an error only when every server fails.
+- Media sources work for local media, and when Home Assistant itself uses HTTPS.
+- Reactions work, and so do locations without a name or address. The server used to reject both.
+
+### From 1.1.x
+
+Version 1.2 replaced two fields in all `send_` actions. Automations written for 1.1.x have to be changed.
+
+| Old field | New field |
+|---|---|
+| `phone_number` | `target`, with the phone number |
+| `group_id` | `target`, with the group ID |
+
+`check_number` still uses `phone_number`.
+
+#### Before (v1.1.x)
+
+```yaml
+action: evolution_api.send_text
+data:
+  group_id: "120363000000000000@g.us"
+  message: Hello
+```
+
+#### After
+
+```yaml
+action: evolution_api.send_text
+data:
+  target: "120363000000000000@g.us"
+  message: Hello
+```
+
+## Removal
+
+1. Go to **Settings > Devices & services > Evolution API** and choose **Delete** from the three-dot menu of each server. This also removes its recipients.
+2. Open Evolution API in HACS and choose **Remove** from the three-dot menu. If you installed it manually, delete `custom_components/evolution_api`.
+3. Restart Home Assistant.
+
+The last list of groups stays behind in `.storage/evolution_api_data_<ID>` in your configuration folder. You can delete that file.
+
+## License and disclaimer
+
+Released under the [MIT License](LICENSE). Pull requests are welcome.
+
+This project is not affiliated with WhatsApp or Meta. Follow WhatsApp's Terms of Service when you use it.

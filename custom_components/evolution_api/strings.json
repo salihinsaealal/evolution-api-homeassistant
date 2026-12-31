@@ -11,7 +11,33 @@
           "verify_ssl": "Verify SSL Certificate"
         },
         "data_description": {
-          "server_url": "The base URL of your Evolution API server (e.g., https://your-server.com)",
+          "server_url": "The base URL of your Evolution API server (e.g., {example_url})",
+          "instance_id": "The unique identifier for your WhatsApp instance",
+          "api_key": "Your Evolution API authentication key",
+          "verify_ssl": "Enable SSL certificate verification (recommended for production)"
+        }
+      },
+      "reauth_confirm": {
+        "title": "Enter a new API key",
+        "description": "The server rejected the API key of {name}. Enter a new one. Everything else stays as it is.",
+        "data": {
+          "api_key": "API Key"
+        },
+        "data_description": {
+          "api_key": "You can find it in the Evolution API manager"
+        }
+      },
+      "reconfigure": {
+        "title": "Change server details",
+        "description": "Your saved recipients are kept.",
+        "data": {
+          "server_url": "Server URL",
+          "instance_id": "Instance ID",
+          "api_key": "API Key",
+          "verify_ssl": "Verify SSL Certificate"
+        },
+        "data_description": {
+          "server_url": "The address of your Evolution API server",
           "instance_id": "The unique identifier for your WhatsApp instance",
           "api_key": "Your Evolution API authentication key",
           "verify_ssl": "Enable SSL certificate verification (recommended for production)"
@@ -22,10 +48,14 @@
       "cannot_connect": "Failed to connect to the Evolution API server. Please check the server URL.",
       "invalid_auth": "Invalid API key. Please check your credentials.",
       "instance_not_connected": "The WhatsApp instance is not connected. Please scan the QR code in Evolution API dashboard.",
-      "unknown": "An unexpected error occurred. Please check the logs for more details."
+      "instance_not_found": "Instance not found. Check the instance ID and the server URL.",
+      "unknown": "An unexpected error occurred. Please check the logs for more details.",
+      "license_required": "Evolution API needs to be activated. Open its manager page to activate it."
     },
     "abort": {
-      "already_configured": "This Evolution API instance is already configured."
+      "already_configured": "This Evolution API instance is already configured.",
+      "reauth_successful": "The new API key was saved.",
+      "reconfigure_successful": "The server details were saved."
     }
   },
   "options": {
@@ -44,7 +74,118 @@
     "error": {
       "cannot_connect": "Failed to connect to the Evolution API server.",
       "invalid_auth": "Invalid API key.",
-      "instance_not_connected": "The WhatsApp instance is not connected."
+      "instance_not_connected": "The WhatsApp instance is not connected.",
+      "instance_not_found": "Instance not found. Check the instance ID and the server URL.",
+      "license_required": "Evolution API needs to be activated. Open its manager page to activate it."
+    }
+  },
+  "config_subentries": {
+    "recipient": {
+      "entry_type": "Recipient",
+      "initiate_flow": {
+        "user": "Add recipient",
+        "reconfigure": "Edit recipient"
+      },
+      "step": {
+        "user": {
+          "title": "Add recipient",
+          "description": "Who do you want to send messages to?",
+          "menu_options": {
+            "group": "Group",
+            "person": "Person"
+          }
+        },
+        "load": {
+          "title": "Loading the list"
+        },
+        "group": {
+          "title": "Group",
+          "description": "Choose a group from the list, or type its ID.",
+          "data": {
+            "target": "Group",
+            "name": "Name",
+            "refresh": "Refresh list"
+          },
+          "data_description": {
+            "target": "A group ID looks like 120363000000000000@g.us.",
+            "name": "Leave blank to use the name from the list. Required if you type a value.",
+            "refresh": "Tick and submit to get the groups from WhatsApp again. The form then opens again."
+          }
+        },
+        "person": {
+          "title": "Person",
+          "description": "Choose a contact from the list, or type a phone number.",
+          "data": {
+            "target": "Person",
+            "name": "Name"
+          },
+          "data_description": {
+            "target": "Include the country code, for example 60123456789.",
+            "name": "Leave blank to use the name from the list. Required if you type a value."
+          }
+        }
+      },
+      "progress": {
+        "load_list": "Loading the list from the server. This can take up to two minutes."
+      },
+      "error": {
+        "list_not_loaded": "The list could not be loaded. You can still type a value.",
+        "target_required": "Choose or type a recipient.",
+        "invalid_group": "This is not a group ID. Choose a group from the list, or type its ID.",
+        "invalid_number": "This is not a phone number. Use 7 to 15 digits, including the country code.",
+        "name_required": "Enter a name.",
+        "name_unchanged": "You changed who this recipient is. Check the name, then submit again.",
+        "not_on_whatsapp": "This number is not on WhatsApp. Check that it has the country code.",
+        "already_configured": "This recipient is already added."
+      },
+      "abort": {
+        "already_configured": "This recipient is already added.",
+        "reconfigure_successful": "Recipient updated."
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "connection_status": {
+        "name": "Connection Status"
+      },
+      "groups": {
+        "name": "Groups"
+      }
+    },
+    "button": {
+      "refresh_groups": {
+        "name": "Refresh Groups"
+      },
+      "refresh_connection": {
+        "name": "Refresh Connection"
+      }
+    },
+    "media_player": {
+      "voice_speaker": {
+        "name": "Voice Speaker"
+      }
+    }
+  },
+  "exceptions": {
+    "no_loaded_entry": {
+      "message": "No Evolution API server is loaded. Check the integration in Settings > Devices & services."
+    },
+    "recipient_not_found": {
+      "message": "This is not a saved recipient. Choose a notify entity that belongs to Evolution API."
+    },
+    "recipient_not_loaded": {
+      "message": "The Evolution API server of this recipient is not loaded. Check the integration in Settings > Devices & services."
+    }
+  },
+  "issues": {
+    "disconnected": {
+      "title": "WhatsApp is disconnected from {name}",
+      "description": "Messages cannot be sent until WhatsApp is connected again. Open the Evolution API manager and scan the QR code with your phone. This warning goes away by itself once WhatsApp is connected."
+    },
+    "unreachable": {
+      "title": "{name} is not responding",
+      "description": "Home Assistant gets no usable answer from the Evolution API server, so messages cannot be sent. Check that the server is running and activated, and that the server URL and instance ID are correct. This warning goes away by itself once the server answers again."
     }
   },
   "services": {
@@ -52,13 +193,17 @@
       "name": "Send Text Message",
       "description": "Send a WhatsApp text message to a phone number or group.",
       "fields": {
-        "phone_number": {
-          "name": "Phone Number",
-          "description": "Recipient's phone number with country code (e.g., +1234567890). Leave empty if sending to a group."
+        "target": {
+          "name": "Target",
+          "description": "Recipient's phone number (e.g., 1234567890) or Group JID (e.g., 123...@g.us). Use either this or Recipient."
         },
-        "group_id": {
-          "name": "Group",
-          "description": "Group JID to send to (e.g., 123456789@g.us). Leave empty if sending to a phone number."
+        "recipient": {
+          "name": "Recipient",
+          "description": "A saved recipient, instead of Target. The message goes through the server and instance it was added to, so leave Instance ID empty."
+        },
+        "instance_id": {
+          "name": "Instance ID",
+          "description": "Override the default configured instance ID for this message."
         },
         "message": {
           "name": "Message",
@@ -82,17 +227,21 @@
       "name": "Send Media",
       "description": "Send an image, video, or document via WhatsApp.",
       "fields": {
-        "phone_number": {
-          "name": "Phone Number",
-          "description": "Recipient's phone number with country code. Leave empty if sending to a group."
+        "target": {
+          "name": "Target",
+          "description": "Recipient's phone number or Group JID. Use either this or Recipient."
         },
-        "group_id": {
-          "name": "Group",
-          "description": "Group JID to send to (e.g., 123456789@g.us). Leave empty if sending to a phone number."
+        "recipient": {
+          "name": "Recipient",
+          "description": "A saved recipient, instead of Target. The message goes through the server and instance it was added to, so leave Instance ID empty."
+        },
+        "instance_id": {
+          "name": "Instance ID",
+          "description": "Override the default configured instance ID for this message."
         },
         "media_url": {
-          "name": "Media URL",
-          "description": "URL to the media file or base64 encoded content."
+          "name": "Media URL/Path",
+          "description": "URL, local path (/config/...), or media-source:// URI of local media."
         },
         "media_type": {
           "name": "Media Type",
@@ -116,17 +265,21 @@
       "name": "Send Audio",
       "description": "Send a voice note or audio file via WhatsApp.",
       "fields": {
-        "phone_number": {
-          "name": "Phone Number",
-          "description": "Recipient's phone number with country code. Leave empty if sending to a group."
+        "target": {
+          "name": "Target",
+          "description": "Recipient's phone number or Group JID. Use either this or Recipient."
         },
-        "group_id": {
-          "name": "Group",
-          "description": "Group JID to send to (e.g., 123456789@g.us). Leave empty if sending to a phone number."
+        "recipient": {
+          "name": "Recipient",
+          "description": "A saved recipient, instead of Target. The message goes through the server and instance it was added to, so leave Instance ID empty."
+        },
+        "instance_id": {
+          "name": "Instance ID",
+          "description": "Override the default configured instance ID for this message."
         },
         "audio_url": {
-          "name": "Audio URL",
-          "description": "URL to the audio file or base64 encoded content."
+          "name": "Audio URL/Path",
+          "description": "URL, local path (/config/...), or media-source:// URI of local media or text-to-speech."
         },
         "delay": {
           "name": "Delay (ms)",
@@ -138,17 +291,21 @@
       "name": "Send Sticker",
       "description": "Send a sticker (WebP) via WhatsApp.",
       "fields": {
-        "phone_number": {
-          "name": "Phone Number",
-          "description": "Recipient's phone number with country code. Leave empty if sending to a group."
+        "target": {
+          "name": "Target",
+          "description": "Recipient's phone number or Group JID. Use either this or Recipient."
         },
-        "group_id": {
-          "name": "Group",
-          "description": "Group JID to send to (e.g., 123456789@g.us). Leave empty if sending to a phone number."
+        "recipient": {
+          "name": "Recipient",
+          "description": "A saved recipient, instead of Target. The message goes through the server and instance it was added to, so leave Instance ID empty."
+        },
+        "instance_id": {
+          "name": "Instance ID",
+          "description": "Override the default configured instance ID for this message."
         },
         "sticker_url": {
           "name": "Sticker URL",
-          "description": "URL to the sticker (WebP) or base64 encoded content."
+          "description": "URL, local path (/config/...), or media-source:// URI of local media. WebP format recommended."
         },
         "delay": {
           "name": "Delay (ms)",
@@ -160,13 +317,17 @@
       "name": "Send Location",
       "description": "Share a location pin via WhatsApp.",
       "fields": {
-        "phone_number": {
-          "name": "Phone Number",
-          "description": "Recipient's phone number with country code. Leave empty if sending to a group."
+        "target": {
+          "name": "Target",
+          "description": "Recipient's phone number or Group JID. Use either this or Recipient."
         },
-        "group_id": {
-          "name": "Group",
-          "description": "Group JID to send to (e.g., 123456789@g.us). Leave empty if sending to a phone number."
+        "recipient": {
+          "name": "Recipient",
+          "description": "A saved recipient, instead of Target. The message goes through the server and instance it was added to, so leave Instance ID empty."
+        },
+        "instance_id": {
+          "name": "Instance ID",
+          "description": "Override the default configured instance ID for this message."
         },
         "latitude": {
           "name": "Latitude",
@@ -194,13 +355,17 @@
       "name": "Send Contact Card",
       "description": "Share a contact card (vCard) via WhatsApp.",
       "fields": {
-        "phone_number": {
-          "name": "Phone Number",
-          "description": "Recipient's phone number with country code. Leave empty if sending to a group."
+        "target": {
+          "name": "Target",
+          "description": "Recipient's phone number or Group JID. Use either this or Recipient."
         },
-        "group_id": {
-          "name": "Group",
-          "description": "Group JID to send to (e.g., 123456789@g.us). Leave empty if sending to a phone number."
+        "recipient": {
+          "name": "Recipient",
+          "description": "A saved recipient, instead of Target. The message goes through the server and instance it was added to, so leave Instance ID empty."
+        },
+        "instance_id": {
+          "name": "Instance ID",
+          "description": "Override the default configured instance ID for this message."
         },
         "contact_name": {
           "name": "Contact Name",
@@ -224,13 +389,17 @@
       "name": "Send Reaction",
       "description": "React to a message with an emoji.",
       "fields": {
-        "phone_number": {
-          "name": "Phone Number",
-          "description": "Chat phone number with country code. Leave empty if reacting in a group."
+        "target": {
+          "name": "Target",
+          "description": "Chat phone number or Group JID. Use either this or Recipient."
         },
-        "group_id": {
-          "name": "Group",
-          "description": "Group JID where the message is. Leave empty if reacting in a private chat."
+        "recipient": {
+          "name": "Recipient",
+          "description": "A saved recipient, instead of Target. The message goes through the server and instance it was added to, so leave Instance ID empty."
+        },
+        "instance_id": {
+          "name": "Instance ID",
+          "description": "Override the default configured instance ID for this message."
         },
         "message_id": {
           "name": "Message ID",
@@ -239,6 +408,10 @@
         "reaction": {
           "name": "Reaction Emoji",
           "description": "Emoji to react with. Leave empty to remove reaction."
+        },
+        "from_me": {
+          "name": "My Message",
+          "description": "Turn this off when reacting to a message the other person sent in a private chat."
         }
       }
     },
@@ -246,13 +419,17 @@
       "name": "Send Poll",
       "description": "Create and send a poll to gather opinions via WhatsApp.",
       "fields": {
-        "phone_number": {
-          "name": "Phone Number",
-          "description": "Recipient's phone number with country code. Leave empty if sending to a group."
+        "target": {
+          "name": "Target",
+          "description": "Recipient's phone number or Group JID. Use either this or Recipient."
         },
-        "group_id": {
-          "name": "Group",
-          "description": "Group JID to send to (e.g., 123456789@g.us). Polls work best in groups."
+        "recipient": {
+          "name": "Recipient",
+          "description": "A saved recipient, instead of Target. The message goes through the server and instance it was added to, so leave Instance ID empty."
+        },
+        "instance_id": {
+          "name": "Instance ID",
+          "description": "Override the default configured instance ID for this message."
         },
         "poll_name": {
           "name": "Poll Question",
@@ -278,7 +455,7 @@
       "fields": {
         "phone_number": {
           "name": "Phone Number",
-          "description": "Phone number to check (with country code)."
+          "description": "The phone number to check (with country code)."
         }
       }
     },

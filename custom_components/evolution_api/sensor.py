@@ -1,219 +1,112 @@
 """Sensor platform for Evolution API."""
 from __future__ import annotations
 
-import logging
-from datetime import timedelta
 from typing import Any
 
-from homeassistant.components.sensor import (
-    SensorDeviceClass,
-    SensorEntity,
-    SensorStateClass,
-)
-from homeassistant.config_entries import ConfigEntry
-from homeassistant.core import HomeAssistant, callback
-from homeassistant.helpers.entity import DeviceInfo
+from homeassistant.components.sensor import SensorEntity, SensorStateClass
+from homeassistant.core import Event, HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
-from homeassistant.helpers.update_coordinator import (
-    CoordinatorEntity,
-    DataUpdateCoordinator,
-    UpdateFailed,
-)
+from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
-from .api import EvolutionApiClient, EvolutionApiError
-from .const import CONF_INSTANCE_ID, CONF_SERVER_URL, DOMAIN
+from .const import EVENT_GROUPS_UPDATED
+from .coordinator import EvolutionApiConfigEntry, EvolutionApiCoordinator
+from .entity import EvolutionApiEntity
 
-_LOGGER = logging.getLogger(__name__)
+PARALLEL_UPDATES = 0
 
-SCAN_INTERVAL = timedelta(minutes=1)
+# More would make the attributes too large for the recorder.
+MAX_LISTED_GROUPS = 50
 
 
 async def async_setup_entry(
     hass: HomeAssistant,
-    entry: ConfigEntry,
+    entry: EvolutionApiConfigEntry,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
-    """Set up Evolution API sensor based on a config entry."""
-    client: EvolutionApiClient = hass.data[DOMAIN][entry.entry_id]["client"]
-    instance_id = entry.data[CONF_INSTANCE_ID]
-    server_url = entry.data[CONF_SERVER_URL]
-
-    coordinator = EvolutionApiCoordinator(hass, client, instance_id)
-    await coordinator.async_config_entry_first_refresh()
+    """Set up the sensors of a config entry."""
+    # The first poll happens here so that a slow server delays only the sensors.
+    # Not async_config_entry_first_refresh(): an unreachable server must not
+    # fail setup. The sensors recover on a later poll.
+    await entry.runtime_data.coordinator.async_refresh()
 
     async_add_entities(
-        [
-            EvolutionApiConnectionSensor(coordinator, entry, instance_id, server_url),
-            EvolutionApiGroupsSensor(hass, entry, instance_id, server_url),
-        ]
+        [EvolutionApiConnectionSensor(entry), EvolutionApiGroupsSensor(entry)]
     )
 
 
-class EvolutionApiCoordinator(DataUpdateCoordinator):
-    """Coordinator to manage Evolution API data updates."""
-
-    def __init__(
-        self,
-        hass: HomeAssistant,
-        client: EvolutionApiClient,
-        instance_id: str,
-    ) -> None:
-        """Initialize the coordinator."""
-        super().__init__(
-            hass,
-            _LOGGER,
-            name=f"Evolution API {instance_id}",
-            update_interval=SCAN_INTERVAL,
-        )
-        self.client = client
-        self.instance_id = instance_id
-
-    async def _async_update_data(self) -> dict[str, Any]:
-        """Fetch data from Evolution API."""
-        try:
-            connection_state = await self.client.get_connection_state()
-            return {
-                "state": connection_state.get("instance", {}).get("state", "unknown"),
-                "instance": connection_state.get("instance", {}),
-            }
-        except EvolutionApiError as err:
-            raise UpdateFailed(f"Error communicating with API: {err}") from err
-
-
-class EvolutionApiConnectionSensor(CoordinatorEntity, SensorEntity):
+class EvolutionApiConnectionSensor(
+    EvolutionApiEntity, CoordinatorEntity[EvolutionApiCoordinator], SensorEntity
+):
     """Sensor showing the connection status of the WhatsApp instance."""
 
-    _attr_has_entity_name = True
     _attr_icon = "mdi:whatsapp"
+    _attr_translation_key = "connection_status"
 
-    def __init__(
-        self,
-        coordinator: EvolutionApiCoordinator,
-        entry: ConfigEntry,
-        instance_id: str,
-        server_url: str,
-    ) -> None:
+    def __init__(self, entry: EvolutionApiConfigEntry) -> None:
         """Initialize the sensor."""
-        super().__init__(coordinator)
+        EvolutionApiEntity.__init__(self, entry)
+        CoordinatorEntity.__init__(self, entry.runtime_data.coordinator)
         self._attr_unique_id = f"{entry.entry_id}_connection_status"
-        self._attr_name = "Connection Status"
-        self._instance_id = instance_id
-        self._server_url = server_url
-        self._entry = entry
-
-    @property
-    def device_info(self) -> DeviceInfo:
-        """Return device information."""
-        return DeviceInfo(
-            identifiers={(DOMAIN, self._entry.entry_id)},
-            name=f"Evolution API ({self._instance_id})",
-            manufacturer="Evolution API",
-            model="WhatsApp Instance",
-            configuration_url=self._server_url,
-        )
 
     @property
     def native_value(self) -> str:
         """Return the state of the sensor."""
         if self.coordinator.data:
-            state = self.coordinator.data.get("state", "unknown")
-            return state.lower()
+            return self.coordinator.data["state"].lower()
         return "unknown"
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
         """Return extra state attributes."""
-        if self.coordinator.data:
-            instance_data = self.coordinator.data.get("instance", {})
-            return {
-                "instance_id": self._instance_id,
-                "server_url": self._server_url,
-                "owner": instance_data.get("owner", ""),
-                "profile_name": instance_data.get("profileName", ""),
-                "profile_picture": instance_data.get("profilePictureUrl", ""),
-            }
-        return {
+        attributes = {
             "instance_id": self._instance_id,
             "server_url": self._server_url,
         }
+        if self.coordinator.data:
+            instance = self.coordinator.data["instance"]
+            attributes |= {
+                "owner": instance.get("owner", ""),
+                "profile_name": instance.get("profileName", ""),
+                "profile_picture": instance.get("profilePictureUrl", ""),
+            }
+        return attributes
 
-    @property
-    def available(self) -> bool:
-        """Return True if entity is available."""
-        return self.coordinator.last_update_success
 
+class EvolutionApiGroupsSensor(EvolutionApiEntity, SensorEntity):
+    """Sensor showing the number of groups, which are fetched only on demand."""
 
-class EvolutionApiGroupsSensor(SensorEntity):
-    """Sensor showing the number of groups (updated on demand via button)."""
-
-    _attr_has_entity_name = True
     _attr_icon = "mdi:account-group"
     _attr_state_class = SensorStateClass.MEASUREMENT
+    _attr_translation_key = "groups"
 
-    def __init__(
-        self,
-        hass: HomeAssistant,
-        entry: ConfigEntry,
-        instance_id: str,
-        server_url: str,
-    ) -> None:
+    def __init__(self, entry: EvolutionApiConfigEntry) -> None:
         """Initialize the sensor."""
-        self.hass = hass
+        super().__init__(entry)
         self._attr_unique_id = f"{entry.entry_id}_groups_count"
-        self._attr_name = "Groups"
-        self._instance_id = instance_id
-        self._server_url = server_url
-        self._entry = entry
         self._groups: list[dict[str, Any]] = []
         self._last_updated: str | None = None
 
     async def async_added_to_hass(self) -> None:
-        """Run when entity about to be added to hass."""
+        """Show the stored groups and listen for refreshed ones."""
         await super().async_added_to_hass()
-        
-        # Listen for groups update events
+        data = self._entry.runtime_data
+        if data.groups:
+            self._groups = data.groups
+            self._last_updated = data.storage.get_groups_last_updated()
         self.async_on_remove(
             self.hass.bus.async_listen(
-                f"{DOMAIN}_groups_updated",
-                self._handle_groups_updated,
+                EVENT_GROUPS_UPDATED, self._handle_groups_updated
             )
         )
-        
-        # Load groups from persistent storage first
-        entry_data = self.hass.data[DOMAIN].get(self._entry.entry_id, {})
-        if "storage" in entry_data:
-            storage = entry_data["storage"]
-            stored_groups = storage.get_groups()
-            if stored_groups:
-                self._groups = stored_groups
-                self._last_updated = storage.get_groups_last_updated()
-                _LOGGER.info("Loaded %d groups from storage", len(self._groups))
-        
-        # Also check hass.data for any runtime updates
-        if "groups" in entry_data:
-            self._groups = entry_data["groups"]
 
     @callback
-    def _handle_groups_updated(self, event) -> None:
-        """Handle groups updated event."""
+    def _handle_groups_updated(self, event: Event) -> None:
+        """Show the groups that were just stored."""
         if event.data.get("entry_id") == self._entry.entry_id:
-            entry_data = self.hass.data[DOMAIN][self._entry.entry_id]
-            self._groups = entry_data.get("groups", [])
-            # Update last_updated from storage
-            if "storage" in entry_data:
-                self._last_updated = entry_data["storage"].get_groups_last_updated()
+            data = self._entry.runtime_data
+            self._groups = data.groups
+            self._last_updated = data.storage.get_groups_last_updated()
             self.async_write_ha_state()
-
-    @property
-    def device_info(self) -> DeviceInfo:
-        """Return device information."""
-        return DeviceInfo(
-            identifiers={(DOMAIN, self._entry.entry_id)},
-            name=f"Evolution API ({self._instance_id})",
-            manufacturer="Evolution API",
-            model="WhatsApp Instance",
-            configuration_url=self._server_url,
-        )
 
     @property
     def native_value(self) -> int:
@@ -223,22 +116,15 @@ class EvolutionApiGroupsSensor(SensorEntity):
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
         """Return extra state attributes."""
-        # Return simplified group list as attribute
-        groups_list = []
-        for group in self._groups[:50]:  # Limit to 50 groups to avoid huge attributes
-            groups_list.append({
-                "id": group.get("id", ""),
-                "name": group.get("subject", ""),
-                "participants": group.get("size", 0),
-            })
-        
         return {
-            "groups": groups_list,
+            "groups": [
+                {
+                    "id": group.get("id", ""),
+                    "name": group.get("subject", ""),
+                    "participants": group.get("size", 0),
+                }
+                for group in self._groups[:MAX_LISTED_GROUPS]
+            ],
             "total_groups": len(self._groups),
             "last_updated": self._last_updated or "Never",
         }
-
-    @property
-    def available(self) -> bool:
-        """Return True if entity is available."""
-        return True  # Always available, just may have no data

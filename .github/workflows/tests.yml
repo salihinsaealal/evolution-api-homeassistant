@@ -1,0 +1,33 @@
+name: Tests
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  pytest:
+    runs-on: "ubuntu-latest"
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - python: "3.13"
+            harness: "0.13.221"
+          - python: "3.14"
+            harness: "0.13.375"
+    steps:
+      - uses: "actions/checkout@v4"
+      - uses: "actions/setup-python@v5"
+        with:
+          python-version: "${{ matrix.python }}"
+      - name: Install test requirements
+        run: pip install -r requirements_test.txt "pytest-homeassistant-custom-component==${{ matrix.harness }}"
+      # Home Assistant does not cap this package when installed with pip, and
+      # newer releases break the test harness. Use the version it was built for.
+      - name: Match Home Assistant's Bluetooth version
+        run: pip install habluetooth -c "$(python -c 'import os, homeassistant; print(os.path.dirname(homeassistant.__file__))')/package_constraints.txt"
+      - name: Run tests
+        run: pytest tests -q
