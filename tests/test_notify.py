@@ -626,3 +626,149 @@ async def test_failed_recipient_during_setup(hass, api, entry, setup_entry) -> N
     await _send(hass, FAMILY)
     await _send(hass, BOB)
     assert [body["number"] for _, body in _sent(api)] == [FAMILY_JID, BOB_NUMBER]
+
+
+def _rename_entity(hass) -> str:
+    """Give the entity of the family group another entity ID."""
+    new_id = "notify.relatives"
+    er.async_get(hass).async_update_entity(FAMILY, new_entity_id=new_id)
+    return new_id
+
+
+def _left_behind(hass, entry) -> tuple[set[str], set[str]]:
+    """Return the notify entities and the devices of the entry."""
+    entities = er.async_entries_for_config_entry(er.async_get(hass), entry.entry_id)
+    devices = dr.async_entries_for_config_entry(dr.async_get(hass), entry.entry_id)
+    return (
+        {item.entity_id for item in entities if item.domain == "notify"},
+        {device.name for device in devices},
+    )
+
+
+async def test_delete_after_entity_id_change(hass, api, entry, family) -> None:
+    """A deleted recipient is gone and unreachable whatever its entity ID was."""
+    _add(hass, entry, "Alice", ALICE_NUMBER)
+    await hass.async_block_till_done()
+    renamed = _rename_entity(hass)
+    await hass.async_block_till_done()
+    assert _usable(hass, renamed)
+
+    hass.config_entries.async_remove_subentry(entry, family.subentry_id)
+    await hass.async_block_till_done()
+
+    assert _notify_ids(hass) == {ALICE}
+    assert _left_behind(hass, entry) == (
+        {ALICE},
+        {"Evolution API (main)", "WhatsApp Alice"},
+    )
+    await _send(hass, renamed)
+    assert _sent(api) == []
+    await _send(hass, ALICE)
+    assert _sent(api) == [(SEND_TEXT, _text(ALICE_NUMBER, "hi"))]
+
+
+async def test_delete_right_after_entity_id_change(hass, api, entry, family) -> None:
+    """The change of the entity ID does not bring the entity back."""
+    _rename_entity(hass)
+    hass.config_entries.async_remove_subentry(entry, family.subentry_id)
+    await hass.async_block_till_done()
+
+    assert _notify_ids(hass) == set()
+    assert _left_behind(hass, entry) == (set(), {"Evolution API (main)"})
+
+
+async def test_delete_keeps_other_devices(hass, entry, family) -> None:
+    """Only devices of recipients are removed."""
+    dr.async_get(hass).async_get_or_create(
+        config_entry_id=entry.entry_id,
+        identifiers={(DOMAIN, "something-else")},
+        name="Other",
+    )
+    _rename_entity(hass)
+    await hass.async_block_till_done()
+
+    hass.config_entries.async_remove_subentry(entry, family.subentry_id)
+    await hass.async_block_till_done()
+
+    assert _left_behind(hass, entry) == (set(), {"Evolution API (main)", "Other"})
+
+
+async def test_delete_after_entity_id_change_while_unloaded(
+    hass, api, entry, family
+) -> None:
+    """Loading the entry removes what is left of a recipient deleted before."""
+    _add(hass, entry, "Alice", ALICE_NUMBER)
+    await hass.async_block_till_done()
+    renamed = _rename_entity(hass)
+    await hass.async_block_till_done()
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    hass.config_entries.async_remove_subentry(entry, family.subentry_id)
+    await hass.async_block_till_done()
+
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+    assert _notify_ids(hass) == {ALICE}
+    assert _left_behind(hass, entry) == (
+        {ALICE},
+        {"Evolution API (main)", "WhatsApp Alice"},
+    )
+    api.clear()
+    await _send(hass, renamed)
+    assert _sent(api) == []
+    await _send(hass, ALICE)
+    assert _sent(api) == [(SEND_TEXT, _text(ALICE_NUMBER, "hi"))]
+
+
+async def test_deleted_recipient_is_never_messaged(hass, api, entry, family) -> None:
+    """An entity that outlives its recipient refuses to send."""
+    renamed = _rename_entity(hass)
+    await hass.async_block_till_done()
+    # After a failed unload the entities stay, but changes are not applied.
+    with patch.object(
+        hass.config_entries, "async_unload_platforms", return_value=False
+    ):
+        assert not await hass.config_entries.async_unload(entry.entry_id)
+    assert entry.state is ConfigEntryState.FAILED_UNLOAD
+    await entry.runtime_data.coordinator.async_shutdown()
+    hass.config_entries.async_remove_subentry(entry, family.subentry_id)
+
+    if hass.states.get(renamed):
+        with pytest.raises(HomeAssistantError, match="recipient was deleted"):
+            await _send(hass, renamed)
+    else:
+        # Newer Home Assistant versions remove the entity themselves.
+        await _send(hass, renamed)
+
+    assert _sent(api) == []
+
+
+async def test_delete_renamed_during_own_send(hass, api, entry, family) -> None:
+    """A message being sent finishes although its renamed entity is removed."""
+    renamed = _rename_entity(hass)
+    await hass.async_block_till_done()
+    sending = asyncio.Event()
+    answer = asyncio.Event()
+
+    async def _answer(method, url, data):
+        sending.set()
+        await answer.wait()
+        return AiohttpClientMockResponse(method, url, json={})
+
+    api.respond("post", "https://evo.test/message/", side_effect=_answer)
+    send = hass.async_create_background_task(_send(hass, renamed), "send")
+    try:
+        async with asyncio.timeout(2):
+            await sending.wait()
+        hass.config_entries.async_remove_subentry(entry, family.subentry_id)
+        async with asyncio.timeout(2):
+            while hass.states.get(renamed):
+                await asyncio.sleep(0.01)
+        assert not send.done()
+    finally:
+        answer.set()
+        await send
+    await hass.async_block_till_done()
+
+    assert _sent(api) == [(SEND_TEXT, _text(FAMILY_JID, "hi"))]
+    assert _left_behind(hass, entry) == (set(), {"Evolution API (main)"})
