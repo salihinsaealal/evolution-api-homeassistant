@@ -63,6 +63,7 @@ SERVICE_REFRESH_GROUPS: Final = "refresh_groups"
 
 # Service attributes
 ATTR_TARGET: Final = "target"
+ATTR_RECIPIENT: Final = "recipient"
 ATTR_INSTANCE_ID: Final = "instance_id"
 ATTR_PHONE_NUMBER: Final = "phone_number"
 ATTR_MESSAGE: Final = "message"

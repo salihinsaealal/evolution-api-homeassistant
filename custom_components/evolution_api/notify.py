@@ -15,6 +15,7 @@ from homeassistant.helpers.entity_platform import (
 from .api import EvolutionApiError
 from .const import CONF_TARGET, DOMAIN, SUBENTRY_RECIPIENT
 from .coordinator import EvolutionApiConfigEntry
+from .recipients import recipient_device_identifier, recipient_unique_id
 
 PARALLEL_UPDATES = 0
 
@@ -38,7 +39,7 @@ async def async_setup_entry(
         for subentry in entry.subentries.values():
             if subentry.subentry_type != SUBENTRY_RECIPIENT:
                 continue
-            if entity := present.get(_unique_id(entry, subentry)):
+            if entity := present.get(recipient_unique_id(entry, subentry)):
                 entity.async_update_recipient(subentry)
             else:
                 async_add_entities(
@@ -58,16 +59,6 @@ async def async_setup_entry(
 
     entry.async_on_unload(entry.add_update_listener(_async_entry_updated))
     _apply_recipients()
-
-
-def _device_identifier(entry: EvolutionApiConfigEntry, subentry: ConfigSubentry) -> str:
-    """Return what identifies the device of a recipient."""
-    return f"{entry.entry_id}_{subentry.subentry_id}"
-
-
-def _unique_id(entry: EvolutionApiConfigEntry, subentry: ConfigSubentry) -> str:
-    """Return the unique ID of the entity of a recipient."""
-    return f"{_device_identifier(entry, subentry)}_notify"
 
 
 def _device_name(subentry: ConfigSubentry) -> str:
@@ -90,9 +81,9 @@ class RecipientNotifyEntity(NotifyEntity):
         # while a message is being sent.
         self._client = entry.runtime_data.client
         self._subentry = subentry
-        self._attr_unique_id = _unique_id(entry, subentry)
+        self._attr_unique_id = recipient_unique_id(entry, subentry)
         self._attr_device_info = DeviceInfo(
-            identifiers={(DOMAIN, _device_identifier(entry, subentry))},
+            identifiers={(DOMAIN, recipient_device_identifier(entry, subentry))},
             name=_device_name(subentry),
             manufacturer="Evolution API",
             model="WhatsApp Recipient",

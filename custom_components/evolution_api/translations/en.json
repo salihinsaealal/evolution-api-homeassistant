@@ -140,6 +140,12 @@
   "exceptions": {
     "no_loaded_entry": {
       "message": "No Evolution API server is loaded. Check the integration in Settings > Devices & services."
+    },
+    "recipient_not_found": {
+      "message": "This is not a saved recipient. Choose a notify entity that belongs to Evolution API."
+    },
+    "recipient_not_loaded": {
+      "message": "The Evolution API server of this recipient is not loaded. Check the integration in Settings > Devices & services."
     }
   },
   "services": {
@@ -149,7 +155,11 @@
       "fields": {
         "target": {
           "name": "Target",
-          "description": "Recipient's phone number (e.g., 1234567890) or Group JID (e.g., 123...@g.us)."
+          "description": "Recipient's phone number (e.g., 1234567890) or Group JID (e.g., 123...@g.us). Use either this or Recipient."
+        },
+        "recipient": {
+          "name": "Recipient",
+          "description": "A saved recipient, instead of Target. The message goes through the server and instance it was added to, so leave Instance ID empty."
         },
         "instance_id": {
           "name": "Instance ID",
@@ -179,7 +189,11 @@
       "fields": {
         "target": {
           "name": "Target",
-          "description": "Recipient's phone number or Group JID."
+          "description": "Recipient's phone number or Group JID. Use either this or Recipient."
+        },
+        "recipient": {
+          "name": "Recipient",
+          "description": "A saved recipient, instead of Target. The message goes through the server and instance it was added to, so leave Instance ID empty."
         },
         "instance_id": {
           "name": "Instance ID",
@@ -213,7 +227,11 @@
       "fields": {
         "target": {
           "name": "Target",
-          "description": "Recipient's phone number or Group JID."
+          "description": "Recipient's phone number or Group JID. Use either this or Recipient."
+        },
+        "recipient": {
+          "name": "Recipient",
+          "description": "A saved recipient, instead of Target. The message goes through the server and instance it was added to, so leave Instance ID empty."
         },
         "instance_id": {
           "name": "Instance ID",
@@ -235,7 +253,11 @@
       "fields": {
         "target": {
           "name": "Target",
-          "description": "Recipient's phone number or Group JID."
+          "description": "Recipient's phone number or Group JID. Use either this or Recipient."
+        },
+        "recipient": {
+          "name": "Recipient",
+          "description": "A saved recipient, instead of Target. The message goes through the server and instance it was added to, so leave Instance ID empty."
         },
         "instance_id": {
           "name": "Instance ID",
@@ -257,7 +279,11 @@
       "fields": {
         "target": {
           "name": "Target",
-          "description": "Recipient's phone number or Group JID."
+          "description": "Recipient's phone number or Group JID. Use either this or Recipient."
+        },
+        "recipient": {
+          "name": "Recipient",
+          "description": "A saved recipient, instead of Target. The message goes through the server and instance it was added to, so leave Instance ID empty."
         },
         "instance_id": {
           "name": "Instance ID",
@@ -291,7 +317,11 @@
       "fields": {
         "target": {
           "name": "Target",
-          "description": "Recipient's phone number or Group JID."
+          "description": "Recipient's phone number or Group JID. Use either this or Recipient."
+        },
+        "recipient": {
+          "name": "Recipient",
+          "description": "A saved recipient, instead of Target. The message goes through the server and instance it was added to, so leave Instance ID empty."
         },
         "instance_id": {
           "name": "Instance ID",
@@ -321,7 +351,11 @@
       "fields": {
         "target": {
           "name": "Target",
-          "description": "Chat phone number or Group JID."
+          "description": "Chat phone number or Group JID. Use either this or Recipient."
+        },
+        "recipient": {
+          "name": "Recipient",
+          "description": "A saved recipient, instead of Target. The message goes through the server and instance it was added to, so leave Instance ID empty."
         },
         "instance_id": {
           "name": "Instance ID",
@@ -347,7 +381,11 @@
       "fields": {
         "target": {
           "name": "Target",
-          "description": "Recipient's phone number or Group JID."
+          "description": "Recipient's phone number or Group JID. Use either this or Recipient."
+        },
+        "recipient": {
+          "name": "Recipient",
+          "description": "A saved recipient, instead of Target. The message goes through the server and instance it was added to, so leave Instance ID empty."
         },
         "instance_id": {
           "name": "Instance ID",
