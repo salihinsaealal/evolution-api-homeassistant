@@ -6,6 +6,7 @@ import logging
 from pathlib import Path
 
 from homeassistant.components import media_source
+from homeassistant.components.media_player import async_process_play_media_url
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
@@ -25,22 +26,45 @@ def _encode_file(file_path: str) -> str | None:
         return None
 
 
+def _describe(err: Exception) -> str:
+    """Describe why a download failed.
+
+    Addresses are left out, because they can give access to the file.
+    """
+    text = str(err)
+    return text if text and "/" not in text else type(err).__name__
+
+
 async def _download_media_source(hass: HomeAssistant, media_id: str) -> str | None:
     """Download a media source as raw base64."""
     try:
         play_media = await media_source.async_resolve_media(hass, media_id, None)
-        url = play_media.url
-        # Relative addresses are served by this Home Assistant itself.
-        if url.startswith("/"):
-            url = f"http://127.0.0.1:{hass.http.server_port}{url}"
+    except Exception as err:  # noqa: BLE001
+        _LOGGER.error("Error resolving media-source: %s", err)
+        return None
 
-        async with async_get_clientsession(hass).get(url) as response:
+    try:
+        url = play_media.url
+        verify_ssl = True
+        # Relative addresses are served by this Home Assistant itself. Most of
+        # them need a login, which a signature takes the place of.
+        if url.startswith("/"):
+            path = async_process_play_media_url(hass, url, allow_relative_url=True)
+            # The certificate is for the public name, not for this address.
+            verify_ssl = not hass.http.ssl_certificate
+            scheme = "http" if verify_ssl else "https"
+            url = f"{scheme}://127.0.0.1:{hass.http.server_port}{path}"
+
+        session = async_get_clientsession(hass, verify_ssl=verify_ssl)
+        # A redirect could lead to another server, whose certificate has to be
+        # checked, so it is not followed without verification.
+        async with session.get(url, allow_redirects=verify_ssl) as response:
             if response.status != 200:
                 _LOGGER.error("Failed to fetch media-source: %s", response.status)
                 return None
             return base64.b64encode(await response.read()).decode()
     except Exception as err:  # noqa: BLE001
-        _LOGGER.error("Error resolving media-source: %s", err)
+        _LOGGER.error("Error resolving media-source: %s", _describe(err))
         return None
 
 
