@@ -261,3 +261,42 @@ async def test_refresh_groups_logs_traceback_of_unexpected_error(
 
     records = [r for r in caplog.records if "refresh groups" in r.getMessage()]
     assert [r.exc_info[1] for r in records] == [failure]
+
+
+@pytest.mark.parametrize(
+    ("action", "data"),
+    [
+        pytest.param(
+            "send_audio",
+            {"target": "60123", "audio_url": "https://files.test/a.ogg"},
+            id="audio",
+        ),
+        pytest.param(
+            "send_sticker",
+            {"target": "60123", "sticker_url": "https://files.test/a.webp"},
+            id="sticker",
+        ),
+    ],
+)
+@pytest.mark.parametrize(
+    ("status", "error", "text"),
+    [
+        (401, "Internal Server Error", "access to it was refused"),
+        (403, "Internal Server Error", "access to it was refused"),
+        (404, "Not Found", "the file was not found"),
+        (500, "Internal Server Error", "its host returned error 500"),
+    ],
+)
+async def test_file_host_failure(
+    hass, api, entry, setup_entry, action, data, status, error, text
+) -> None:
+    """A failure of the file host is not blamed on the server or the instance."""
+    await setup_entry(entry)
+    body = _error_body(status, error, f"Request failed with status code {status}")
+    api.respond("post", MESSAGES, status=status, json=body)
+
+    with pytest.raises(EvolutionApiError, match="could not fetch the file") as raised:
+        await _call(hass, action, data)
+
+    assert type(raised.value) is EvolutionApiError
+    assert text in str(raised.value)

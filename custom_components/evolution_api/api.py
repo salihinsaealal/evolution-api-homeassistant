@@ -28,6 +28,10 @@ from .const import (
 
 _LOGGER = logging.getLogger(__name__)
 
+# The server passes on the failure when the host of a file sent by URL does not
+# hand it over. This is the text of its HTTP library, axios.
+_FILE_HOST_FAILED = re.compile(r"Request failed with status code (\d{3})")
+
 # A phone number, group ID or JID.
 _RECIPIENT = re.compile(r"\+?\d+(?:-\d+)*(?::\d+)?(?:@[\w-]+(?:\.[\w-]+)*)?")
 
@@ -84,14 +88,9 @@ class EvolutionApiLicenseError(EvolutionApiError):
 
 def _response_error(status: int, text: str) -> EvolutionApiError:
     """Return the error for a response the server marked as failed."""
+    if match := _FILE_HOST_FAILED.search(text):
+        return _file_error(match[1])
     if status == 401:
-        # The server passes on the failure when the host of a file sent by URL
-        # asks for a login. This is the text of its HTTP library, axios.
-        if "Request failed with status code 401" in text:
-            return EvolutionApiError(
-                "The server could not fetch the file, because access to it was "
-                "refused. Use a link that opens without signing in."
-            )
         return EvolutionApiAuthError(
             "The server rejected the API key. "
             "Check it in the integration settings."
@@ -115,6 +114,20 @@ def _response_error(status: int, text: str) -> EvolutionApiError:
             "That number is not on WhatsApp. Check that it has the country code."
         )
     return EvolutionApiError(f"The server returned error {status}: {_redact(text)}")
+
+
+def _file_error(status: str) -> EvolutionApiError:
+    """Return the error for a file the server could not fetch."""
+    if status in ("401", "403"):
+        reason = (
+            "because access to it was refused. "
+            "Use a link that opens without signing in."
+        )
+    elif status == "404":
+        reason = "because the file was not found. Check the link."
+    else:
+        reason = f"because its host returned error {status}."
+    return EvolutionApiError(f"The server could not fetch the file, {reason}")
 
 
 class EvolutionApiClient:
