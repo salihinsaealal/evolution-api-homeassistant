@@ -328,11 +328,9 @@ async def _async_refresh_groups(call: ServiceCall) -> None:
 
     errors = []
     for entry, result in zip(entries, results, strict=True):
-        if isinstance(result, EvolutionApiError):
+        if isinstance(result, BaseException):
             _LOGGER.error("Failed to refresh groups for %s: %s", entry.title, result)
             errors.append(result)
-        elif isinstance(result, BaseException):
-            raise result
     if len(errors) == len(entries):
         raise errors[0]
 

@@ -111,6 +111,37 @@ async def test_sends_while_first_poll_is_unanswered(hass, api, starting_entry) -
     ]
 
 
+async def test_other_platforms_do_not_wait_for_first_poll(
+    hass, api, starting_entry
+) -> None:
+    """The buttons and the voice speaker work while the server is slow."""
+    expected = {
+        "button.evolution_api_main_refresh_groups",
+        "button.evolution_api_main_refresh_connection",
+        "media_player.evolution_api_main_voice_speaker",
+    }
+    async with asyncio.timeout(2):
+        while not expected <= set(hass.states.async_entity_ids()):
+            await asyncio.sleep(0.01)
+    assert starting_entry.state is ConfigEntryState.SETUP_IN_PROGRESS
+
+    await hass.services.async_call(
+        "media_player",
+        "play_media",
+        {
+            "entity_id": "media_player.evolution_api_main_voice_speaker",
+            "media_content_id": "https://files.test/a.mp3",
+            "media_content_type": "music",
+            "extra": {"target": "60123"},
+        },
+        blocking=True,
+    )
+
+    assert [request[1] for request in api.requests] == [
+        "https://evo.test/message/sendWhatsAppAudio/main"
+    ]
+
+
 async def test_failed_setup_does_not_leave_old_server_in_use(
     hass, api, entry, setup_entry
 ) -> None:

@@ -107,14 +107,19 @@ def setup_entry(hass, api):
 
 
 @pytest.fixture
-async def starting_entry(hass, api, entry) -> AsyncIterator[MockConfigEntry]:
+def first_answer() -> asyncio.Event:
+    """Set this to let the server answer the first poll of starting_entry."""
+    return asyncio.Event()
+
+
+@pytest.fixture
+async def starting_entry(hass, api, entry, first_answer) -> AsyncIterator[MockConfigEntry]:
     """Return the first entry while its first poll is still unanswered."""
     polling = asyncio.Event()
-    answer = asyncio.Event()
 
     async def _poll(method, url, data):
         polling.set()
-        await answer.wait()
+        await first_answer.wait()
         return AiohttpClientMockResponse(
             method, url, json={"instance": {"state": "open"}}
         )
@@ -127,6 +132,6 @@ async def starting_entry(hass, api, entry) -> AsyncIterator[MockConfigEntry]:
 
     yield entry
 
-    answer.set()
+    first_answer.set()
     assert await setup
     await hass.async_block_till_done()

@@ -75,6 +75,31 @@ async def test_refresh_groups_per_server(
     assert _listed(hass, GROUPS_TWO) == ["Club", "Work"]
 
 
+async def test_unexpected_reply_does_not_stop_other_servers(
+    hass, api, entry, entry_two, setup_entry, caplog
+) -> None:
+    """A reply that is not JSON counts as a failure of that server only."""
+    await setup_entry(entry)
+    await setup_entry(entry_two)
+    api.respond("get", "https://evo.test/group/", text="<html>")
+    api.respond("get", "https://evo2.test/group/", json=[CLUB])
+
+    await _refresh(hass)
+
+    assert _listed(hass, GROUPS_TWO) == ["Club"]
+    assert "Failed to refresh groups for Evolution API (main)" in caplog.text
+
+    api.respond("get", "https://evo2.test/group/", status=500, text="broken")
+    caplog.clear()
+
+    # The first server's own error, not the second's EvolutionApiError.
+    with pytest.raises(ValueError):
+        await _refresh(hass)
+
+    assert "Failed to refresh groups for Evolution API (main)" in caplog.text
+    assert "Failed to refresh groups for Evolution API (second)" in caplog.text
+
+
 async def test_refresh_button_updates_its_own_server(
     hass, api, entry, entry_two, setup_entry, events
 ) -> None:
@@ -160,15 +185,22 @@ async def test_groups_of_replaced_server_are_not_stored(
 
 
 async def test_groups_refreshed_during_startup_are_shown(
-    hass, api, starting_entry
+    hass, api, starting_entry, first_answer, hass_storage
 ) -> None:
-    """A refresh before the first status reply is stored."""
+    """A refresh before the first status reply is shown once setup is done."""
     api.respond("get", "https://evo.test/group/", json=[FAMILY])
 
     await hass.services.async_call(DOMAIN, "refresh_groups", {}, blocking=True)
 
-    assert starting_entry.runtime_data.storage.get_groups() == [FAMILY]
-    assert starting_entry.runtime_data.groups == [FAMILY]
+    first_answer.set()
+    await hass.async_block_till_done()
+
+    stored = hass_storage[f"{DOMAIN}_data_{starting_entry.entry_id}"]["data"]
+    state = hass.states.get(GROUPS)
+    assert state.state == "1"
+    assert _listed(hass, GROUPS) == ["Family"]
+    assert state.attributes["last_updated"] == stored["groups_last_updated"]
+    assert stored["groups_last_updated"] is not None
 
 
 @pytest.mark.parametrize(

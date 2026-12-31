@@ -3,7 +3,6 @@ send_text:
   description: Send a text message via WhatsApp. Use this service in automations to
     send notifications to any WhatsApp number or group.
   fields:
-    # --- UNIFIED TARGET ---
     target:
       name: Target
       description: The recipient's phone number (e.g., 1234567890) or Group JID (e.g., 123...@g.us).
@@ -11,7 +10,6 @@ send_text:
       example: "1234567890"
       selector:
         text:
-    # ----------------------
     instance_id:
       name: Instance ID
       description: Override the default configured instance ID for this message.

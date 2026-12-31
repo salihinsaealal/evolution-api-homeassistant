@@ -24,6 +24,11 @@ async def async_setup_entry(
     async_add_entities: AddEntitiesCallback,
 ) -> None:
     """Set up the sensors of a config entry."""
+    # The first poll happens here so that a slow server delays only the sensors.
+    # Not async_config_entry_first_refresh(): an unreachable server must not
+    # fail setup. The sensors recover on a later poll.
+    await entry.runtime_data.coordinator.async_refresh()
+
     async_add_entities(
         [EvolutionApiConnectionSensor(entry), EvolutionApiGroupsSensor(entry)]
     )
