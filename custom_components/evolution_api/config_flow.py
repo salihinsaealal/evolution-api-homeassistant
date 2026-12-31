@@ -104,7 +104,8 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             data_schema=get_user_data_schema(user_input),
             errors=errors,
             description_placeholders={
-                "docs_url": "https://doc.evolution-api.com/v2/api-reference"
+                "docs_url": "https://doc.evolution-api.com/v2/api-reference",
+                "example_url": "https://your-server.com",
             },
         )
 
