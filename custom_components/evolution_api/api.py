@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import re
 from typing import Any
 
 import aiohttp
@@ -25,6 +26,19 @@ from .const import (
 
 _LOGGER = logging.getLogger(__name__)
 
+# A phone number, group ID or JID.
+_RECIPIENT = re.compile(r"\+?\d+(?:-\d+)*(?::\d+)?(?:@[\w-]+(?:\.[\w-]+)*)?")
+
+
+def _redact(text: str) -> str:
+    """Remove recipients from text that ends up in errors and logs."""
+
+    def _replace(match: re.Match[str]) -> str:
+        digits = sum(char.isdigit() for char in match[0])
+        return "[number]" if digits >= 7 else match[0]
+
+    return _RECIPIENT.sub(_replace, text)
+
 
 class EvolutionApiError(Exception):
     """Base exception for Evolution API errors."""
@@ -33,9 +47,65 @@ class EvolutionApiError(Exception):
 class EvolutionApiConnectionError(EvolutionApiError):
     """Exception for connection errors."""
 
+    @classmethod
+    def from_error(cls, err: Exception) -> EvolutionApiConnectionError:
+        """Describe why the server could not be reached."""
+        reason = _redact(str(err))
+        if not reason and isinstance(err, TimeoutError):
+            reason = "timed out"
+        message = (
+            "Could not reach the Evolution API server. "
+            "Check the server URL and that the server is running."
+        )
+        return cls(f"{message} ({reason})" if reason else message)
+
 
 class EvolutionApiAuthError(EvolutionApiError):
     """Exception for authentication errors."""
+
+
+class EvolutionApiDisconnectedError(EvolutionApiError):
+    """The instance is not connected to WhatsApp."""
+
+
+class EvolutionApiInstanceNotFoundError(EvolutionApiError):
+    """The server does not know the instance."""
+
+
+class EvolutionApiNumberError(EvolutionApiError):
+    """The recipient is not on WhatsApp."""
+
+
+class EvolutionApiLicenseError(EvolutionApiError):
+    """The server has not been activated."""
+
+
+def _response_error(status: int, text: str) -> EvolutionApiError:
+    """Return the error for a response the server marked as failed."""
+    if status == 401:
+        return EvolutionApiAuthError(
+            "The server rejected the API key. "
+            "Check it in the integration settings."
+        )
+    if status == 503 and "LICENSE_REQUIRED" in text:
+        return EvolutionApiLicenseError(
+            "The Evolution API server is not activated. "
+            "Open its manager page and activate it."
+        )
+    if status == 404:
+        return EvolutionApiInstanceNotFoundError(
+            "Instance not found. Check the instance name and the server URL."
+        )
+    if "Connection Closed" in text:
+        return EvolutionApiDisconnectedError(
+            "WhatsApp is disconnected. "
+            "Open the Evolution API manager and scan the QR code."
+        )
+    if status == 400 and re.search(r'"exists"\s*:\s*false', text):
+        return EvolutionApiNumberError(
+            "That number is not on WhatsApp. Check that it has the country code."
+        )
+    return EvolutionApiError(f"The server returned error {status}: {_redact(text)}")
 
 
 class EvolutionApiClient:
@@ -104,24 +174,17 @@ class EvolutionApiClient:
                         return await self._handle_response(response)
                 else:
                     raise ValueError(f"Unsupported HTTP method: {method}")
-        except asyncio.TimeoutError as err:
-            _LOGGER.error("Timeout connecting to Evolution API: %s", err)
-            raise EvolutionApiConnectionError("Timeout connecting to API") from err
-        except aiohttp.ClientError as err:
-            _LOGGER.error("Error connecting to Evolution API: %s", err)
-            raise EvolutionApiConnectionError(f"Connection error: {err}") from err
+        except (asyncio.TimeoutError, aiohttp.ClientError) as err:
+            error = EvolutionApiConnectionError.from_error(err)
+            _LOGGER.error("%s", error)
+            raise error from err
 
     async def _handle_response(
         self, response: aiohttp.ClientResponse
     ) -> dict[str, Any]:
         """Handle the API response."""
-        if response.status == 401:
-            raise EvolutionApiAuthError("Invalid API key")
-        if response.status == 404:
-            raise EvolutionApiError("Instance not found")
         if response.status >= 400:
-            text = await response.text()
-            raise EvolutionApiError(f"API error {response.status}: {text}")
+            raise _response_error(response.status, await response.text())
 
         try:
             return await response.json()
@@ -135,13 +198,14 @@ class EvolutionApiClient:
         return await self._request("GET", API_ENDPOINT_CONNECTION_STATE)
 
     async def check_connection(self) -> bool:
-        """Check if the instance is connected."""
-        try:
-            result = await self.get_connection_state()
-            state = result.get("instance", {}).get("state", "")
-            return state.upper() == "OPEN"
-        except EvolutionApiError:
-            return False
+        """Check if the instance is connected.
+
+        API errors are raised so callers can tell them apart from a
+        reachable server whose instance is not connected to WhatsApp.
+        """
+        result = await self.get_connection_state()
+        state = result.get("instance", {}).get("state", "")
+        return state.upper() == "OPEN"
 
     # ==================== Message Methods ====================
 
@@ -256,11 +320,10 @@ class EvolutionApiClient:
             "number": number,
             "latitude": latitude,
             "longitude": longitude,
+            # The server rejects a location without these two.
+            "name": name or "",
+            "address": address or "",
         }
-        if name:
-            payload["name"] = name
-        if address:
-            payload["address"] = address
         if delay:
             payload["delay"] = delay
 
@@ -300,12 +363,16 @@ class EvolutionApiClient:
         message_id: str,
         reaction: str,
         instance_id: str | None = None,
+        from_me: bool = True,
     ) -> dict[str, Any]:
         """Send a reaction to a message."""
+        # A target with an "@", such as a group, is already a full JID.
+        remote_jid = number if "@" in number else f"{number}@s.whatsapp.net"
         payload = {
             "key": {
-                "remoteJid": f"{number}@s.whatsapp.net",
+                "remoteJid": remote_jid,
                 "id": message_id,
+                "fromMe": from_me,
             },
             "reaction": reaction,
         }
@@ -361,8 +428,9 @@ class EvolutionApiClient:
                         return result
                     return []
         except (asyncio.TimeoutError, aiohttp.ClientError) as err:
-            _LOGGER.error("Error fetching groups: %s", err)
-            raise EvolutionApiConnectionError(f"Error fetching groups: {err}") from err
+            error = EvolutionApiConnectionError.from_error(err)
+            _LOGGER.error("Error fetching groups: %s", error)
+            raise error from err
 
     # ==================== Profile Methods ====================
 

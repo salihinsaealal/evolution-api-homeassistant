@@ -329,6 +329,13 @@ send_reaction:
       example: 👍
       selector:
         text:
+    from_me:
+      name: My Message
+      description: Turn this off when reacting to a message the other person sent in a private chat.
+      required: false
+      default: true
+      selector:
+        boolean:
 send_poll:
   name: Send Poll
   description: Create and send a poll to gather opinions via WhatsApp. Perfect for

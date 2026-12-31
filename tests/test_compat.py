@@ -145,7 +145,13 @@ SEND_CASES = [
         "send_location",
         {"target": "60123", "latitude": 3.139, "longitude": 101.6869},
         "https://evo.test/message/sendLocation/main",
-        {"number": "60123", "latitude": 3.139, "longitude": 101.6869},
+        {
+            "number": "60123",
+            "latitude": 3.139,
+            "longitude": 101.6869,
+            "name": "",
+            "address": "",
+        },
         id="location-min",
     ),
     pytest.param(
@@ -209,7 +215,7 @@ SEND_CASES = [
         {"target": "60123", "message_id": "ABC", "reaction": THUMB},
         "https://evo.test/message/sendReaction/main",
         {
-            "key": {"remoteJid": "60123@s.whatsapp.net", "id": "ABC"},
+            "key": {"remoteJid": "60123@s.whatsapp.net", "id": "ABC", "fromMe": True},
             "reaction": THUMB,
         },
         id="reaction-min",
@@ -224,7 +230,7 @@ SEND_CASES = [
         },
         "https://evo.test/message/sendReaction/other",
         {
-            "key": {"remoteJid": "60123@s.whatsapp.net", "id": "ABC"},
+            "key": {"remoteJid": "60123@s.whatsapp.net", "id": "ABC", "fromMe": True},
             "reaction": THUMB,
         },
         id="reaction-full",

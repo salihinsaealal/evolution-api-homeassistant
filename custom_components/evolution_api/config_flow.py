@@ -17,7 +17,12 @@ from homeassistant.helpers.selector import (
     BooleanSelector,
 )
 
-from .api import EvolutionApiClient, EvolutionApiError, EvolutionApiAuthError
+from .api import (
+    EvolutionApiAuthError,
+    EvolutionApiClient,
+    EvolutionApiError,
+    EvolutionApiInstanceNotFoundError,
+)
 from .const import (
     CONF_API_KEY,
     CONF_INSTANCE_ID,
@@ -91,6 +96,8 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                     )
                 elif result == "auth_error":
                     errors["base"] = "invalid_auth"
+                elif result == "instance_not_found":
+                    errors["base"] = "instance_not_found"
                 elif result == "not_connected":
                     errors["base"] = "instance_not_connected"
                 else:
@@ -127,6 +134,8 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             return "not_connected"
         except EvolutionApiAuthError:
             return "auth_error"
+        except EvolutionApiInstanceNotFoundError:
+            return "instance_not_found"
         except EvolutionApiError as err:
             _LOGGER.error("Error connecting to Evolution API: %s", err)
             return "connection_error"
@@ -178,6 +187,8 @@ class OptionsFlowHandler(config_entries.OptionsFlow):
                 errors["base"] = "instance_not_connected"
             except EvolutionApiAuthError:
                 errors["base"] = "invalid_auth"
+            except EvolutionApiInstanceNotFoundError:
+                errors["base"] = "instance_not_found"
             except EvolutionApiError as err:
                 _LOGGER.error("Evolution API error: %s", err)
                 errors["base"] = "cannot_connect"

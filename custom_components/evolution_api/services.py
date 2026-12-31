@@ -22,6 +22,7 @@ from .const import (
     ATTR_CONTACT_PHONE,
     ATTR_DELAY,
     ATTR_FILENAME,
+    ATTR_FROM_ME,
     ATTR_INSTANCE_ID,
     ATTR_LATITUDE,
     ATTR_LINK_PREVIEW,
@@ -129,6 +130,7 @@ SERVICE_SEND_REACTION_SCHEMA = vol.Schema(
         vol.Optional(ATTR_INSTANCE_ID): cv.string,
         vol.Required(ATTR_MESSAGE_ID): cv.string,
         vol.Required(ATTR_REACTION): cv.string,
+        vol.Optional(ATTR_FROM_ME, default=True): cv.boolean,
     }
 )
 
@@ -286,6 +288,7 @@ async def _async_send_reaction(call: ServiceCall) -> None:
             number=call.data[ATTR_TARGET],
             message_id=call.data[ATTR_MESSAGE_ID],
             reaction=call.data[ATTR_REACTION],
+            from_me=call.data[ATTR_FROM_ME],
             instance_id=call.data.get(ATTR_INSTANCE_ID),
         )
 
@@ -329,7 +332,13 @@ async def _async_refresh_groups(call: ServiceCall) -> None:
     errors = []
     for entry, result in zip(entries, results, strict=True):
         if isinstance(result, BaseException):
-            _LOGGER.error("Failed to refresh groups for %s: %s", entry.title, result)
+            # Anything but an API error is a bug, so keep its traceback.
+            _LOGGER.error(
+                "Failed to refresh groups for %s: %s",
+                entry.title,
+                result,
+                exc_info=None if isinstance(result, EvolutionApiError) else result,
+            )
             errors.append(result)
     if len(errors) == len(entries):
         raise errors[0]

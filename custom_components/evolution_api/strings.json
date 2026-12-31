@@ -22,6 +22,7 @@
       "cannot_connect": "Failed to connect to the Evolution API server. Please check the server URL.",
       "invalid_auth": "Invalid API key. Please check your credentials.",
       "instance_not_connected": "The WhatsApp instance is not connected. Please scan the QR code in Evolution API dashboard.",
+      "instance_not_found": "Instance not found. Check the instance ID and the server URL.",
       "unknown": "An unexpected error occurred. Please check the logs for more details."
     },
     "abort": {
@@ -44,7 +45,8 @@
     "error": {
       "cannot_connect": "Failed to connect to the Evolution API server.",
       "invalid_auth": "Invalid API key.",
-      "instance_not_connected": "The WhatsApp instance is not connected."
+      "instance_not_connected": "The WhatsApp instance is not connected.",
+      "instance_not_found": "Instance not found. Check the instance ID and the server URL."
     }
   },
   "entity": {
@@ -267,6 +269,10 @@
         "reaction": {
           "name": "Reaction Emoji",
           "description": "Emoji to react with. Leave empty to remove reaction."
+        },
+        "from_me": {
+          "name": "My Message",
+          "description": "Turn this off when reacting to a message the other person sent in a private chat."
         }
       }
     },

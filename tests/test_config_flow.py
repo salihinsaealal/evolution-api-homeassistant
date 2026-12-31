@@ -4,6 +4,9 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+import aiohttp
+import pytest
+
 COMPONENT = Path(__file__).parent.parent / "custom_components" / "evolution_api"
 
 
@@ -30,3 +33,55 @@ async def test_user_form_supplies_example_url(hass) -> None:
     }
     text = _read("translations/en.json")["config"]["step"]["user"]
     assert "{example_url}" in text["data_description"]["server_url"]
+
+
+USER_INPUT = {
+    "server_url": "https://evo.test",
+    "instance_id": "main",
+    "api_key": "key-1",
+    "verify_ssl": True,
+}
+
+# (answer of the server, error shown on the form)
+FAILURES = [
+    pytest.param({"status": 401}, "invalid_auth", id="bad-key"),
+    pytest.param(
+        {"exc": aiohttp.ClientError()}, "cannot_connect", id="unreachable"
+    ),
+    pytest.param({"status": 404}, "instance_not_found", id="no-instance"),
+    pytest.param(
+        {"json": {"instance": {"state": "close"}}},
+        "instance_not_connected",
+        id="closed",
+    ),
+]
+
+
+@pytest.mark.parametrize(("answer", "error"), FAILURES)
+async def test_setup_form_error(hass, api, answer, error) -> None:
+    """The setup form says why the server cannot be used."""
+    api.respond("get", "https://evo.test/instance/", **answer)
+
+    result = await hass.config_entries.flow.async_init(
+        "evolution_api", context={"source": "user"}, data=USER_INPUT
+    )
+
+    assert result["errors"] == {"base": error}
+    assert error in _read("translations/en.json")["config"]["error"]
+
+
+@pytest.mark.parametrize(("answer", "error"), FAILURES)
+async def test_options_form_error(
+    hass, api, entry, setup_entry, answer, error
+) -> None:
+    """The Configure screen says why the settings cannot be used."""
+    await setup_entry(entry)
+    form = await hass.config_entries.options.async_init(entry.entry_id)
+    api.respond("get", "https://evo.test/instance/", **answer)
+
+    result = await hass.config_entries.options.async_configure(
+        form["flow_id"], USER_INPUT
+    )
+
+    assert result["errors"] == {"base": error}
+    assert error in _read("translations/en.json")["options"]["error"]
