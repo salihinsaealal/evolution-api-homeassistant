@@ -3,11 +3,13 @@ from __future__ import annotations
 
 import asyncio
 import json
+from contextlib import suppress
 from pathlib import Path
 from typing import Any
 
 import aiohttp
 import pytest
+from homeassistant.data_entry_flow import UnknownFlow
 from homeassistant.setup import async_setup_component
 from pytest_homeassistant_custom_component.common import async_capture_events
 from pytest_homeassistant_custom_component.test_util.aiohttp import (
@@ -293,10 +295,8 @@ async def test_typing_works_without_list(
 
     assert form["type"] == "form"
     assert _options(form) == []
-    # The client reads any other reply to a groups request as an empty list.
-    if kind == "person" or "json" not in answer:
-        assert form["errors"] == {"base": "list_not_loaded"}
-        assert "list_not_loaded" in texts["error"]
+    assert form["errors"] == {"base": "list_not_loaded"}
+    assert "list_not_loaded" in texts["error"]
 
     result = await _submit(hass, form, {"target": typed, "name": " Typed "})
 
@@ -333,15 +333,19 @@ async def test_form_errors(
     assert server.requests == []
 
 
-async def test_number_check(hass, server, entry, setup_entry, texts) -> None:
-    """A typed number that is not on WhatsApp is refused."""
+@pytest.mark.parametrize("extra", [{"number": TYPED}, {}])
+async def test_number_check(hass, server, entry, setup_entry, texts, extra) -> None:
+    """A typed number that is not on WhatsApp is refused.
+
+    A lone answer that does not repeat the number is about the one asked for.
+    """
     await setup_entry(entry)
     form = await _open(hass, entry, "person")
     server.clear()
     server.respond(
         "post",
         f"{SERVER}/chat/whatsappNumbers/",
-        json=[{"jid": f"{TYPED}@s.whatsapp.net", "exists": False, "number": TYPED}],
+        json=[{"jid": f"{TYPED}@s.whatsapp.net", "exists": False, **extra}],
     )
 
     result = await _submit(hass, form, {"target": f"+{TYPED}", "name": "Carol"})
@@ -363,6 +367,7 @@ async def test_number_check(hass, server, entry, setup_entry, texts) -> None:
         pytest.param({"json": {"exists": False}}, id="not-a-list"),
         pytest.param({"json": [None, {"number": TYPED}]}, id="no-verdict"),
         pytest.param({"json": [{"number": "1", "exists": False}]}, id="other"),
+        pytest.param({"json": [{"exists": False}, {"exists": True}]}, id="two"),
         pytest.param(
             {"json": [{"number": TYPED, "exists": True, "jid": "601@s.whatsapp.net"}]},
             id="other-jid",
@@ -423,6 +428,95 @@ async def test_edit(hass, server, entry, setup_entry, texts) -> None:
     ]
 
 
+@pytest.mark.parametrize(
+    ("kind", "old", "new"),
+    [("person", "60111111111", "60122222222"), ("group", FAMILY["id"], WORK["id"])],
+)
+async def test_edit_picking_another_replaces_the_name(
+    hass, server, entry, setup_entry, kind, old, new
+) -> None:
+    """The prefilled name does not end up on somebody else."""
+    await setup_entry(entry)
+    subentry = await _add(hass, entry, kind, {"target": old})
+
+    form = await _edit(hass, entry, subentry)
+    result = await _submit(hass, form, {**_prefilled(form), "target": new})
+
+    assert result["reason"] == "reconfigure_successful"
+    assert _saved(entry) == [
+        ("bob" if kind == "person" else "work", {"target": new, "kind": kind}, new)
+    ]
+
+
+@pytest.mark.parametrize(
+    ("kind", "old", "typed", "target"),
+    [
+        ("person", "60111111111", "+60 13-333 3333", TYPED),
+        ("group", FAMILY["id"], "120363000000000009", "120363000000000009@g.us"),
+    ],
+)
+async def test_edit_typing_another_asks_about_the_name(
+    hass, server, entry, setup_entry, texts, kind, old, typed, target
+) -> None:
+    """An unchanged name for a typed target has to be confirmed once."""
+    await setup_entry(entry)
+    subentry = await _add(hass, entry, kind, {"target": old})
+    before = _saved(entry)
+
+    form = await _edit(hass, entry, subentry)
+    user_input = {**_prefilled(form), "target": typed}
+    server.clear()
+    result = await _submit(hass, form, user_input)
+
+    assert result["type"] == "form"
+    assert result["errors"] == {"name": "name_unchanged"}
+    assert "name_unchanged" in texts["error"]
+    assert _prefilled(result) == user_input
+    assert server.requests == []
+    assert _saved(entry) == before
+
+    # Confirming is for this target only.
+    other = {**user_input, "target": typed[:-1] + "8"}
+    result = await _submit(hass, form, other)
+    assert result["errors"] == {"name": "name_unchanged"}
+    result = await _submit(hass, form, user_input)
+    assert result["errors"] == {"name": "name_unchanged"}
+
+    result = await _submit(hass, form, user_input)
+    assert result["reason"] == "reconfigure_successful"
+    assert _saved(entry) == [(before[0][0], {"target": target, "kind": kind}, target)]
+
+
+@pytest.mark.parametrize("target", ["60122222222", TYPED])
+async def test_edit_keeps_a_changed_name(
+    hass, server, entry, setup_entry, target
+) -> None:
+    """A name the user entered is used for a picked and a typed target."""
+    await setup_entry(entry)
+    subentry = await _add(hass, entry, "person", {"target": "60111111111"})
+
+    form = await _edit(hass, entry, subentry)
+    result = await _submit(hass, form, {"target": target, "name": "Boss"})
+
+    assert result["reason"] == "reconfigure_successful"
+    assert _saved(entry) == [("Boss", {"target": target, "kind": "person"}, target)]
+
+
+async def test_edit_submitted_unchanged(hass, server, entry, setup_entry) -> None:
+    """Submitting the prefilled form changes and asks nothing."""
+    await setup_entry(entry)
+    subentry = await _add(
+        hass, entry, "person", {"target": "60111111111", "name": "Mum"}
+    )
+    before = _saved(entry)
+
+    form = await _edit(hass, entry, subentry)
+    result = await _submit(hass, form, _prefilled(form))
+
+    assert result["reason"] == "reconfigure_successful"
+    assert _saved(entry) == before
+
+
 async def test_edit_checks_a_new_number(hass, server, entry, setup_entry) -> None:
     """A changed number is checked like a new one."""
     await setup_entry(entry)
@@ -434,7 +528,7 @@ async def test_edit_checks_a_new_number(hass, server, entry, setup_entry) -> Non
     )
 
     form = await _edit(hass, entry, subentry)
-    result = await _submit(hass, form, {"target": TYPED, "name": "Alice"})
+    result = await _submit(hass, form, {"target": TYPED, "name": "Alicia"})
 
     assert result["errors"] == {"target": "not_on_whatsapp"}
     assert _saved(entry)[0][2] == "60111111111"
@@ -597,3 +691,50 @@ async def test_closing_while_waiting(
 
     assert stopped.is_set()
     assert "ERROR" not in caplog.text
+
+
+async def test_closing_before_progress_shows(hass, server, entry, setup_entry) -> None:
+    """Closing the dialog stops the request in the first seconds as well."""
+    await setup_entry(entry)
+    started = asyncio.Event()
+    stopped = asyncio.Event()
+
+    async def _never(method, url, data):
+        started.set()
+        try:
+            await asyncio.Event().wait()
+        finally:
+            stopped.set()
+
+    server.respond("get", f"{SERVER}/group/", side_effect=_never)
+    menu = await hass.config_entries.subentries.async_init(
+        (entry.entry_id, "recipient"), context={"source": "user"}
+    )
+    opening = hass.async_create_task(_submit(hass, menu, {"next_step_id": "group"}))
+    await started.wait()
+
+    hass.config_entries.subentries.async_abort(menu["flow_id"])
+
+    async with asyncio.timeout(1):
+        await stopped.wait()
+        # Newer versions report that the flow is gone.
+        with suppress(UnknownFlow):
+            await opening
+    assert hass.config_entries.subentries.async_progress() == []
+
+
+async def test_bad_reply_keeps_stored_groups_in_form(
+    hass, server, entry, setup_entry, hass_storage
+) -> None:
+    """Refreshing the list on the form does not lose the stored one."""
+    await setup_entry(entry)
+    form = await _open(hass, entry, "group")
+    server.respond("get", f"{SERVER}/group/", json={"message": "no"})
+
+    form = await _submit(hass, form, {"refresh": True})
+
+    assert form["errors"] == {"base": "list_not_loaded"}
+    assert len(_options(form)) == 2
+    assert hass.states.get("sensor.evolution_api_main_groups").state == "2"
+    stored = hass_storage[f"evolution_api_data_{entry.entry_id}"]["data"]
+    assert stored["groups"] == [WORK, FAMILY]

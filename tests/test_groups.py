@@ -234,3 +234,32 @@ async def test_groups_are_not_owned_after_settings_change(
 
     await _refresh(hass)
     assert entry.runtime_data.storage.groups_owned is True
+
+
+@pytest.mark.parametrize("source", ["action", "button"])
+async def test_reply_that_is_not_a_list_keeps_groups(
+    hass, api, entry, setup_entry, hass_storage, events, source
+) -> None:
+    """A reply that is not a list is a failure, not an empty list."""
+    await setup_entry(entry)
+    api.respond("get", "https://evo.test/group/", json=[FAMILY, WORK])
+    await _refresh(hass)
+    events.clear()
+    api.respond("get", "https://evo.test/group/", json={"message": "no"})
+
+    if source == "action":
+        with pytest.raises(EvolutionApiError):
+            await _refresh(hass)
+    else:
+        await hass.services.async_call(
+            "button",
+            "press",
+            {"entity_id": "button.evolution_api_main_refresh_groups"},
+            blocking=True,
+        )
+        await hass.async_block_till_done()
+
+    assert _listed(hass, GROUPS) == ["Family", "Work"]
+    stored = hass_storage[f"{DOMAIN}_data_{entry.entry_id}"]["data"]
+    assert stored["groups"] == [FAMILY, WORK]
+    assert events == []

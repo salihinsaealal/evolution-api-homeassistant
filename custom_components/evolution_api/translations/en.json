@@ -104,6 +104,7 @@
         "invalid_group": "This is not a group ID. Choose a group from the list, or type its ID.",
         "invalid_number": "This is not a phone number. Use 7 to 15 digits, including the country code.",
         "name_required": "Enter a name.",
+        "name_unchanged": "You changed who this recipient is. Check the name, then submit again.",
         "not_on_whatsapp": "This number is not on WhatsApp. Check that it has the country code.",
         "already_configured": "This recipient is already added."
       },

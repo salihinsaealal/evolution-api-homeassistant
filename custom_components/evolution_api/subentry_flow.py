@@ -13,6 +13,7 @@ from homeassistant.config_entries import (
     ConfigSubentryFlow,
     SubentryFlowResult,
 )
+from homeassistant.core import callback
 from homeassistant.helpers.selector import (
     BooleanSelector,
     SelectOptionDict,
@@ -91,7 +92,16 @@ class RecipientSubentryFlow(ConfigSubentryFlow):
         self._names: dict[str, str] | None = None
         self._list_failed = False
         self._values: dict[str, Any] = {}
+        self._load: asyncio.Task[None] | None = None
         self._progress: asyncio.Task[Any] | None = None
+        # The typed target the user was asked to check the name for.
+        self._name_asked_for: str | None = None
+
+    @callback
+    def async_remove(self) -> None:
+        """Stop fetching when the dialog is closed."""
+        if self._load is not None:
+            self._load.cancel()
 
     @property
     def _entry(self) -> EvolutionApiConfigEntry:
@@ -135,6 +145,7 @@ class RecipientSubentryFlow(ConfigSubentryFlow):
         """Fetch the list, showing progress if that takes long."""
         if self._progress is None:
             load = self.hass.async_create_task(self._async_load_names())
+            self._load = load
             await asyncio.wait({load}, timeout=PROGRESS_AFTER)
             if load.done():
                 return self._show_form()
@@ -227,14 +238,25 @@ class RecipientSubentryFlow(ConfigSubentryFlow):
             return self._show_form({CONF_TARGET: "already_configured"})
 
         names = self._names or {}
+        picked = entered in names
         name = name or names.get(entered, "")
         if not name:
             return self._show_form({CONF_NAME: "name_required"})
 
+        target_changed = edited is None or edited.data[CONF_TARGET] != target
+        if edited is not None and target_changed and name == edited.title.strip():
+            # The form was prefilled with this name, which may be that of the
+            # previous recipient.
+            if picked:
+                name = names[entered]
+            elif self._name_asked_for != target:
+                self._name_asked_for = target
+                return self._show_form({CONF_NAME: "name_unchanged"})
+
         if (
             self._kind == KIND_PERSON
-            and entered not in names
-            and (edited is None or edited.data[CONF_TARGET] != target)
+            and not picked
+            and target_changed
             and await self._async_is_not_on_whatsapp(target)
         ):
             return self._show_form({CONF_TARGET: "not_on_whatsapp"})
@@ -263,9 +285,13 @@ class RecipientSubentryFlow(ConfigSubentryFlow):
         except Exception as err:  # pylint: disable=broad-except
             _LOGGER.debug("Could not check the number: %r", err)
             return False
-        return isinstance(result, list) and any(
+        if not isinstance(result, list):
+            return False
+        # A lone answer without a number can only be about the one sent.
+        unnamed = number if len(result) == 1 else None
+        return any(
             isinstance(item, dict)
-            and item.get("number") == number
+            and item.get("number", unnamed) == number
             and item.get("exists") is False
             for item in result
         )

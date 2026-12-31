@@ -431,10 +431,11 @@ class EvolutionApiClient:
                     url, headers=self.headers, ssl=self._verify_ssl
                 ) as response:
                     result = await self._handle_response(response)
-                    # API returns a list directly
-                    if isinstance(result, list):
-                        return [group for group in result if isinstance(group, dict)]
-                    return []
+                    if not isinstance(result, list):
+                        raise EvolutionApiError(
+                            "The server did not return a list of groups"
+                        )
+                    return [group for group in result if isinstance(group, dict)]
         except (asyncio.TimeoutError, aiohttp.ClientError) as err:
             error = EvolutionApiConnectionError.from_error(err)
             _LOGGER.error("Error fetching groups: %s", error)
