@@ -365,3 +365,43 @@ async def test_group_fetch_timeout(hass, api, entry, setup_entry) -> None:
         "/group/fetchAllGroups/main": 120,
         "/message/sendText/main": 30,
     }
+
+
+@pytest.mark.parametrize(
+    "action",
+    [
+        "send_text",
+        "send_media",
+        "send_audio",
+        "send_sticker",
+        "send_location",
+        "send_poll",
+    ],
+)
+async def test_delay_extends_the_timeout(
+    hass, aioclient_mock, api, entry, setup_entry, action
+) -> None:
+    """The server answers after the delay, so that comes on top of the 30 s."""
+    limits = []
+    match_request = aioclient_mock.match_request
+    real_timeout = asyncio.timeout
+
+    with patch("asyncio.timeout", side_effect=real_timeout) as timeout:
+
+        async def _record(method, url, **kwargs):
+            if "/message/" in str(url):
+                limits.append((timeout.call_args.args[0], kwargs.get("timeout")))
+            return await match_request(method, url, **kwargs)
+
+        with patch.object(aioclient_mock, "match_request", _record):
+            await setup_entry(entry)
+            await hass.services.async_call(
+                DOMAIN, action, {**ACTIONS[action], "delay": 400500}, blocking=True
+            )
+
+    ((limit, session_limit),) = limits
+    assert limit == 430.5
+    # Without a limit of its own, a request ends after the five minutes of
+    # the HTTP library.
+    assert session_limit is not None
+    assert session_limit.total is None

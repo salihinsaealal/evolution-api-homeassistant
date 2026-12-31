@@ -197,8 +197,12 @@ class EvolutionApiClient:
         else:
             url = f"{self._server_url}{endpoint}"
 
+        # The server waits out the delay, in milliseconds, before it answers.
+        delay = data.get("delay", 0) if data else 0
+        timeout = DEFAULT_TIMEOUT + delay / 1000
+
         try:
-            async with asyncio.timeout(DEFAULT_TIMEOUT):
+            async with asyncio.timeout(timeout):
                 if method.upper() == "GET":
                     async with self._session.get(
                         url, headers=self.headers, ssl=self._verify_ssl
@@ -206,7 +210,15 @@ class EvolutionApiClient:
                         return await self._handle_response(response, report_401)
                 elif method.upper() == "POST":
                     async with self._session.post(
-                        url, headers=self.headers, json=data, ssl=self._verify_ssl
+                        url,
+                        headers=self.headers,
+                        json=data,
+                        ssl=self._verify_ssl,
+                        # Replaces the session's own limit of five minutes,
+                        # which a long delay can exceed.
+                        timeout=aiohttp.ClientTimeout(
+                            total=None, sock_connect=DEFAULT_TIMEOUT
+                        ),
                     ) as response:
                         return await self._handle_response(response, report_401)
                 elif method.upper() == "PUT":

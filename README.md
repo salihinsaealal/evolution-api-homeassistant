@@ -112,7 +112,7 @@ Details of some fields:
 
 - `link_preview` is on unless you set it to `false`.
 - `mention_all` notifies everyone in a group. It is off by default and does nothing in a private chat.
-- `delay` is in milliseconds. The other person sees you typing or recording during that time. Keep it well below 30000: Home Assistant stops waiting after 30 seconds and reports an error, although the message may still arrive.
+- `delay` is in milliseconds. The other person sees you typing or recording during that time. The action finishes only after the delay, so the next step of an automation waits for it too.
 - `media_type` is `image`, `video` or `document`.
 - `filename` is the name the other person sees. Always set it for a document, with the extension, because the file type is taken from it.
 - `contact_phone` must be at least 10 characters, so include the country code.
