@@ -23,6 +23,7 @@ from homeassistant.helpers.selector import (
     TextSelector,
 )
 
+from .api import EvolutionApiNumberError
 from .const import (
     CONF_KIND,
     CONF_NAME,
@@ -282,6 +283,8 @@ class RecipientSubentryFlow(ConfigSubentryFlow):
             return False
         try:
             result = await entry.runtime_data.client.check_is_whatsapp([number])
+        except EvolutionApiNumberError:
+            return True
         except Exception as err:  # pylint: disable=broad-except
             _LOGGER.debug("Could not check the number: %r", err)
             return False

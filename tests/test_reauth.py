@@ -549,12 +549,11 @@ async def test_reconfigure_refuses_server_of_another_entry(
 async def test_reconfigure_refuses_server_another_entry_moved_to(
     hass, api, entry, entry_two, setup_entry
 ) -> None:
-    """Configure keeps the unique ID, so the settings are compared as well."""
+    """Up to 1.2.3 Configure kept the unique ID, so the settings are compared too."""
     await setup_entry(entry)
     await setup_entry(entry_two)
-    form = await hass.config_entries.options.async_init(entry_two.entry_id)
-    await hass.config_entries.options.async_configure(
-        form["flow_id"], {**entry_two.data, "instance_id": "third"}
+    hass.config_entries.async_update_entry(
+        entry_two, data={**entry_two.data, "instance_id": "third"}
     )
     await hass.async_block_till_done()
     assert entry_two.unique_id == "https://evo2.test_second"
@@ -720,3 +719,42 @@ async def test_saving_while_the_server_is_being_set_up(
         DOMAIN, "send_text", ACTIONS["send_text"], blocking=True
     )
     assert [request[2] for request in api.requests] == [key]
+
+
+async def _configure(hass, entry, **changes) -> None:
+    """Change settings on the Configure screen."""
+    form = await hass.config_entries.options.async_init(entry.entry_id)
+    result = await hass.config_entries.options.async_configure(
+        form["flow_id"], {**entry.data, **changes}
+    )
+    assert result["type"] == "create_entry"
+    await hass.async_block_till_done()
+
+
+async def test_configure_frees_the_old_instance(
+    hass, entry, entry_two, setup_entry
+) -> None:
+    """An instance no longer used by one entry can be used by another."""
+    await setup_entry(entry)
+    await setup_entry(entry_two)
+    freed = dict(entry_two.data)
+    await _configure(hass, entry_two, instance_id="third")
+    assert entry_two.unique_id == "https://evo2.test_third"
+
+    result = await _submit(hass, await _open(hass, entry, "reconfigure"), **freed)
+
+    assert result["reason"] == "reconfigure_successful"
+    assert entry.unique_id == "https://evo2.test_second"
+
+
+async def test_configure_to_an_instance_in_use(
+    hass, entry, entry_two, setup_entry
+) -> None:
+    """Configure still allows this, but two entries never share a unique ID."""
+    await setup_entry(entry)
+    await setup_entry(entry_two)
+
+    await _configure(hass, entry_two, **entry.data)
+
+    assert dict(entry_two.data) == dict(entry.data)
+    assert entry_two.unique_id == "https://evo2.test_second"

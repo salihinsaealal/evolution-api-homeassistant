@@ -517,6 +517,23 @@ async def test_edit_submitted_unchanged(hass, server, entry, setup_entry) -> Non
     assert _saved(entry) == before
 
 
+async def test_refused_number_check(hass, server, entry, setup_entry) -> None:
+    """A check answered with an error that says so is a clear answer too."""
+    await setup_entry(entry)
+    form = await _open(hass, entry, "person")
+    server.respond(
+        "post",
+        f"{SERVER}/chat/whatsappNumbers/",
+        status=400,
+        json={"response": {"message": [{"number": TYPED, "exists": False}]}},
+    )
+
+    result = await _submit(hass, form, {"target": TYPED, "name": "Carol"})
+
+    assert result["errors"] == {"target": "not_on_whatsapp"}
+    assert not entry.subentries
+
+
 async def test_edit_checks_a_new_number(hass, server, entry, setup_entry) -> None:
     """A changed number is checked like a new one."""
     await setup_entry(entry)

@@ -32,8 +32,8 @@ _LOGGER = logging.getLogger(__name__)
 # hand it over. This is the text of its HTTP library, axios.
 _FILE_HOST_FAILED = re.compile(r"Request failed with status code (\d{3})")
 
-# A phone number, group ID or JID.
-_RECIPIENT = re.compile(r"\+?\d+(?:-\d+)*(?::\d+)?(?:@[\w-]+(?:\.[\w-]+)*)?")
+# A phone number, which can be written with spaces and brackets, group ID or JID.
+_RECIPIENT = re.compile(r"\+?\(?\d+(?:[ ()-]{1,3}\d+)*(?::\d+)?(?:@[\w-]+(?:\.[\w-]+)*)?")
 
 
 def _redact(text: str) -> str:
@@ -50,14 +50,17 @@ def _complete_jid(number: str) -> str:
     """Return the full address of a target.
 
     The server does this itself for messages, but not for the chat named in a
-    reaction. These are its rules, without those for certain countries.
+    reaction. These follow its rules, without those for certain countries.
     """
     if "@" in number:
         return number
     number = re.sub(r":[0-9]+", "", number)
     number = re.sub(r"[\s+()]", "", number)
-    # Older group IDs are "<number>-<timestamp>".
-    if "-" in number and len(number) >= 24:
+    # Older group IDs are "<number>-<timestamp>". The server misses those of
+    # fewer than 24 characters, which are still too long for a phone number.
+    if ("-" in number and len(number) >= 24) or (
+        re.fullmatch(r"[0-9]+-[0-9]{10}", number) and len(number) >= 19
+    ):
         return f"{re.sub(r'[^0-9-]', '', number)}@g.us"
     number = re.sub(r"[^0-9]", "", number)
     return f"{number}@g.us" if len(number) >= 18 else f"{number}@s.whatsapp.net"

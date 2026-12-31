@@ -87,6 +87,11 @@ async def test_reaction_key(hass, api, entry, setup_entry, data, key) -> None:
             id="hyphenated-group",
         ),
         pytest.param(
+            "60123456789-1600000000",
+            "60123456789-1600000000@g.us",
+            id="short-hyphenated-group",
+        ),
+        pytest.param(
             "60123456789@s.whatsapp.net", "60123456789@s.whatsapp.net", id="person-jid"
         ),
         pytest.param(
@@ -238,6 +243,8 @@ async def test_missing_instance_is_not_named(hass, api, entry, setup_entry) -> N
         "60123456789-1612345678@g.us",
         "120363012345678901@g.us",
         "60123456789:12@s.whatsapp.net",
+        "60 12-345 6789",
+        "+60 (12) 345-6789",
     ],
 )
 async def test_server_text_hides_recipients(

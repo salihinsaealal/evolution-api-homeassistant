@@ -191,8 +191,8 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         if user_input is not None:
             data = {**entry.data, **user_input}
             unique_id = f"{data[CONF_SERVER_URL]}_{data[CONF_INSTANCE_ID]}"
-            # The settings are compared too, because changing them on the
-            # Configure screen does not change the unique ID.
+            # The settings are compared too, because up to 1.2.3 changing them on
+            # the Configure screen did not change the unique ID.
             if any(
                 other.unique_id == unique_id or _is_same_instance(other.data, data)
                 for other in self.hass.config_entries.async_entries(DOMAIN)
@@ -259,7 +259,9 @@ class OptionsFlowHandler(config_entries.OptionsFlow):
             error = await _async_check_settings(self.hass, new_data)
             if error is None:
                 self.hass.config_entries.async_update_entry(
-                    self.config_entry, data=new_data
+                    self.config_entry,
+                    data=new_data,
+                    unique_id=self._unique_id_for(new_data),
                 )
                 return self.async_create_entry(title="", data={})
             errors["base"] = "cannot_connect" if error == "unknown" else error
@@ -269,3 +271,14 @@ class OptionsFlowHandler(config_entries.OptionsFlow):
             data_schema=get_user_data_schema(self.config_entry.data),
             errors=errors,
         )
+
+    def _unique_id_for(self, data: Mapping[str, Any]) -> str | None:
+        """Return the unique ID for new settings, unless another entry has it."""
+        unique_id = f"{data[CONF_SERVER_URL]}_{data[CONF_INSTANCE_ID]}"
+        if any(
+            other.unique_id == unique_id
+            for other in self.hass.config_entries.async_entries(DOMAIN)
+            if other.entry_id != self.config_entry.entry_id
+        ):
+            return self.config_entry.unique_id
+        return unique_id
