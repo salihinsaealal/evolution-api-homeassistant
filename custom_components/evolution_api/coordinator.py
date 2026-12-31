@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import logging
+import time
 from dataclasses import dataclass
 from datetime import timedelta
 from typing import Any
@@ -21,6 +22,9 @@ SCAN_INTERVAL = timedelta(minutes=1)
 
 # Warn after this many bad polls in a row, so that brief reconnects stay quiet.
 WARN_AFTER = 3
+# Polls can also be asked for, so the trouble has to have lasted as well. That
+# is two minutes, less a little because the polling timer can fire early.
+WARN_AFTER_SECONDS = 115
 
 # What a warning can be about. Also the translation keys.
 ISSUE_DISCONNECTED = "disconnected"
@@ -82,6 +86,7 @@ class EvolutionApiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.client = client
         client.on_unauthorized = self._async_check_key
         self._bad_polls = 0
+        self._bad_since = 0.0
 
     @property
     def _is_current(self) -> bool:
@@ -104,7 +109,8 @@ class EvolutionApiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         the 401 of a host it fetches a file from. Only a poll can tell.
         """
         if self._is_current:
-            self.config_entry.async_create_task(
+            # In the background, so that an unload does not wait for the answer.
+            self.config_entry.async_create_background_task(
                 self.hass, self.async_request_refresh(), "evolution_api key check"
             )
 
@@ -139,7 +145,13 @@ class EvolutionApiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     def _async_update_warning(self, problem: str | None) -> None:
         """Count a poll, and show the warning that fits, if any."""
         self._bad_polls = self._bad_polls + 1 if problem else 0
-        shown = problem if self._bad_polls >= WARN_AFTER else None
+        if self._bad_polls == 1:
+            self._bad_since = time.monotonic()
+        lasted = (
+            self._bad_polls >= WARN_AFTER
+            and time.monotonic() - self._bad_since >= WARN_AFTER_SECONDS
+        )
+        shown = problem if lasted else None
         for issue in (ISSUE_DISCONNECTED, ISSUE_UNREACHABLE):
             issue_id = f"{issue}_{self.config_entry.entry_id}"
             if issue != shown:

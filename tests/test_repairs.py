@@ -6,6 +6,7 @@ from datetime import timedelta
 
 import aiohttp
 import pytest
+from custom_components.evolution_api.api import EvolutionApiAuthError
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.util import dt as dt_util
 from pytest_homeassistant_custom_component.common import async_fire_time_changed
@@ -45,17 +46,16 @@ def _issues(hass) -> set[str]:
 
 
 @pytest.fixture
-def poll(hass, api):
+def poll(hass, api, freezer):
     """Return a helper that lets the next polls get the given answers."""
-    now = dt_util.utcnow()
 
-    async def _poll(*answers: dict) -> None:
-        nonlocal now
+    async def _poll(*answers: dict, seconds: int = 61) -> None:
         for answer in answers:
             api.respond("get", "https://evo.test/instance/", **answer)
             api.clear()
-            now += timedelta(seconds=61)
-            async_fire_time_changed(hass, now)
+            freezer.tick(seconds)
+            # The timer is aimed at most a second late, so look a bit ahead.
+            async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=2))
             await hass.async_block_till_done()
             assert len(api.requests) == 1
 
@@ -208,17 +208,94 @@ async def test_late_answer_does_not_warn_after_removal(
 
 
 async def test_warnings_are_kept_per_server(
-    hass, entry, entry_two, setup_entry, poll, api
+    hass, entry, entry_two, setup_entry, api, freezer
 ) -> None:
     """A server that is down does not affect the other one."""
     await setup_entry(entry)
     await setup_entry(entry_two)
     api.respond("get", "https://evo.test/instance/", **CLOSED)
 
-    for minutes in (1, 2, 3):
-        async_fire_time_changed(
-            hass, dt_util.utcnow() + timedelta(seconds=61 * minutes)
-        )
+    for _ in range(3):
+        freezer.tick(61)
+        async_fire_time_changed(hass)
         await hass.async_block_till_done()
 
     assert _issues(hass) == {f"disconnected_{entry.entry_id}"}
+
+
+async def _send_rejected(hass, api) -> None:
+    """Send a message the server answers with 401, which asks for a poll."""
+    api.respond("post", "https://evo.test/message/", **REJECTED)
+    with pytest.raises(EvolutionApiAuthError):
+        await hass.services.async_call(
+            DOMAIN, "send_text", {"target": "60123", "message": "hi"}, blocking=True
+        )
+    await hass.async_block_till_done(wait_background_tasks=True)
+
+
+async def test_extra_polls_do_not_bring_the_warning_sooner(
+    hass, api, entry, setup_entry, poll, freezer
+) -> None:
+    """A warning needs two minutes of trouble, not only three bad polls."""
+    await setup_entry(entry)
+    api.respond("get", "https://evo.test/instance/", **CLOSED)
+
+    for _ in range(4):
+        api.clear()
+        await _send_rejected(hass, api)
+        assert [url for _, url, _, _ in api.requests if "connectionState" in url]
+        # Beyond the pause between two requested polls.
+        freezer.tick(11)
+        async_fire_time_changed(hass)
+        await hass.async_block_till_done(wait_background_tasks=True)
+    assert _issues(hass) == set()
+
+    await poll(CLOSED)
+    assert _issues(hass) == set()
+    await poll(CLOSED)
+    assert _issues(hass) == {f"disconnected_{entry.entry_id}"}
+
+
+async def test_early_timer_still_warns_on_third_poll(
+    hass, entry, setup_entry, poll, freezer
+) -> None:
+    """Polls that fire a little early do not delay the warning."""
+    await setup_entry(entry)
+
+    await poll(CLOSED, seconds=61)
+    await poll(CLOSED, CLOSED, seconds=59)
+
+    assert _issues(hass) == {f"disconnected_{entry.entry_id}"}
+
+
+@pytest.mark.parametrize(
+    "action", ["async_unload", "async_reload", "async_remove"]
+)
+async def test_unanswered_key_check_does_not_delay(
+    hass, api, entry, setup_entry, caplog, action
+) -> None:
+    """The poll after a rejected send does not hold up the server entry."""
+    await setup_entry(entry)
+    polling = asyncio.Event()
+    never = asyncio.Event()
+
+    async def _answer(method, url, data):
+        if not polling.is_set():
+            polling.set()
+            await never.wait()
+        return AiohttpClientMockResponse(method, url, **OPEN)
+
+    api.respond("get", "https://evo.test/instance/", side_effect=_answer)
+    api.respond("post", "https://evo.test/message/", **REJECTED)
+    with pytest.raises(EvolutionApiAuthError):
+        await hass.services.async_call(
+            DOMAIN, "send_text", {"target": "60123", "message": "hi"}, blocking=True
+        )
+    async with asyncio.timeout(5):
+        await polling.wait()
+
+    async with asyncio.timeout(5):
+        assert await getattr(hass.config_entries, action)(entry.entry_id)
+        await hass.async_block_till_done(wait_background_tasks=True)
+
+    assert "did not complete in time" not in caplog.text
