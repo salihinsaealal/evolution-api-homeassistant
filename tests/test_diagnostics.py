@@ -3,17 +3,20 @@ from __future__ import annotations
 
 import json
 from datetime import timedelta
+from pathlib import Path
 from types import MappingProxyType
 from unittest.mock import patch
 
 import aiohttp
 import pytest
+from freezegun import freeze_time
 from homeassistant.config_entries import (
     ConfigEntryDisabler,
     ConfigEntryState,
     ConfigSubentry,
 )
 from homeassistant.exceptions import ConfigEntryNotReady
+from homeassistant.helpers import issue_registry as ir
 from homeassistant.setup import async_setup_component
 from homeassistant.util import dt as dt_util
 from pytest_homeassistant_custom_component.common import (
@@ -22,6 +25,9 @@ from pytest_homeassistant_custom_component.common import (
 )
 
 DOMAIN = "evolution_api"
+MANIFEST = (
+    Path(__file__).parent.parent / "custom_components" / DOMAIN / "manifest.json"
+)
 STATUS = "https://evo.secret-host.test/instance/"
 GROUPS = "https://evo.secret-host.test/group/"
 
@@ -128,8 +134,7 @@ def _expected(data: dict, **changes) -> dict:
 
 
 def _version() -> str:
-    with open("custom_components/evolution_api/manifest.json") as manifest:
-        return json.load(manifest)["version"]
+    return json.loads(MANIFEST.read_text())["version"]
 
 
 async def test_download(hass, private_entry, download) -> None:
@@ -174,6 +179,25 @@ async def test_failed_poll(hass, api, private_entry, download) -> None:
     data = await download()
 
     assert data == _expected(data, connection_state=None, last_update_success=False)
+
+
+async def test_active_warning(hass, api, private_entry, download) -> None:
+    """Newer Home Assistant versions list the warning, but not who it is about."""
+    await _setup(hass, private_entry)
+    api.respond("get", STATUS, json={"instance": {"state": "close"}})
+    # Not the freezer fixture: Home Assistant 2025.3 cannot build the download
+    # while the clock is frozen.
+    with freeze_time() as frozen:
+        for _ in range(3):
+            frozen.tick(61)
+            async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=2))
+            await hass.async_block_till_done()
+    issue_id = f"disconnected_{private_entry.entry_id}"
+    assert ir.async_get(hass).async_get_issue(DOMAIN, issue_id)
+
+    data = await download()
+
+    assert data == _expected(data, connection_state="close")
 
 
 @pytest.mark.parametrize("case", ["disabled", "unloaded", "setup_retry"])
