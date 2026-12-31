@@ -4,10 +4,12 @@ from __future__ import annotations
 import json
 from pathlib import Path
 from types import MappingProxyType
+from unittest.mock import patch
 
 import custom_components.evolution_api as integration
 import pytest
 import voluptuous as vol
+from homeassistant.components.media_source import PlayMedia
 from homeassistant.config_entries import ConfigSubentry
 from homeassistant.core import SupportsResponse
 from homeassistant.exceptions import ServiceValidationError
@@ -372,3 +374,44 @@ def test_texts_are_identical() -> None:
     assert json.loads((FOLDER / "translations/en.json").read_text()) == texts
     for action in SENDS:
         assert "recipient" in texts["services"][action]["fields"]
+
+
+@pytest.mark.parametrize("change", ["delete", "edit"])
+@pytest.mark.parametrize(
+    ("action", "field"),
+    [
+        ("send_media", "media_url"),
+        ("send_audio", "audio_url"),
+        ("send_sticker", "sticker_url"),
+    ],
+)
+async def test_recipient_changed_while_media_is_read(
+    hass, api, aioclient_mock, entry_two, alice, action, field, change
+) -> None:
+    """The recipient counts as it is when the media is ready to be sent."""
+    url = "https://files.test/a.bin"
+    aioclient_mock.get(url, content=b"hello")
+
+    async def _change_recipient(*args) -> PlayMedia:
+        if change == "delete":
+            hass.config_entries.async_remove_subentry(entry_two, alice.subentry_id)
+        else:
+            hass.config_entries.async_update_subentry(
+                entry_two, alice, data={"target": FAMILY_JID, "kind": "group"}
+            )
+        return PlayMedia(url, "audio/mpeg")
+
+    call = _call(hass, action, {"recipient": ALICE, field: "media-source://x/a.bin"})
+    with patch(
+        "homeassistant.components.media_source.async_resolve_media", _change_recipient
+    ):
+        if change == "delete":
+            with pytest.raises(ServiceValidationError, match="not a saved recipient"):
+                await call
+        else:
+            await call
+
+    sent = [body for method, _, body, _ in aioclient_mock.mock_calls if method == "POST"]
+    assert [body["number"] for body in sent] == (
+        [] if change == "delete" else [FAMILY_JID]
+    )

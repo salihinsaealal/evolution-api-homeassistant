@@ -19,6 +19,7 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.setup import async_setup_component
+from pytest_homeassistant_custom_component.common import MockConfigEntry
 from pytest_homeassistant_custom_component.test_util.aiohttp import (
     AiohttpClientMockResponse,
 )
@@ -772,3 +773,68 @@ async def test_delete_renamed_during_own_send(hass, api, entry, family) -> None:
 
     assert _sent(api) == [(SEND_TEXT, _text(FAMILY_JID, "hi"))]
     assert _left_behind(hass, entry) == (set(), {"Evolution API (main)"})
+
+
+async def _delete(hass, entry, subentry, renamed: bool, loaded: bool) -> None:
+    """Delete a recipient, and leave the entry loaded."""
+    if renamed:
+        _rename_entity(hass)
+        await hass.async_block_till_done()
+    if not loaded:
+        assert await hass.config_entries.async_unload(entry.entry_id)
+    hass.config_entries.async_remove_subentry(entry, subentry.subentry_id)
+    await hass.async_block_till_done()
+    if not loaded:
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+
+
+@pytest.mark.parametrize("loaded", [True, False], ids=["loaded", "unloaded"])
+@pytest.mark.parametrize("renamed", [True, False], ids=["renamed", "original"])
+async def test_delete_keeps_shared_device(
+    hass, entry, family, caplog, renamed, loaded
+) -> None:
+    """A device that another integration uses too stays, with its entities."""
+    devices = dr.async_get(hass)
+    entities = er.async_get(hass)
+    other_entry = MockConfigEntry(domain="template")
+    other_entry.add_to_hass(hass)
+    shared = devices.async_get_or_create(
+        config_entry_id=other_entry.entry_id,
+        identifiers={(DOMAIN, f"{entry.entry_id}_{family.subentry_id}")},
+    )
+    other = entities.async_get_or_create(
+        "sensor", "template", "1", config_entry=other_entry, device_id=shared.id
+    )
+
+    await _delete(hass, entry, family, renamed, loaded)
+
+    assert _left_behind(hass, entry) == (set(), {"Evolution API (main)"})
+    assert entities.async_get(other.entity_id).device_id == shared.id
+    assert devices.async_get(shared.id)
+    assert "deprecated" not in caplog.text
+
+
+# The case that is missing, an unloaded entry and the original entity ID, is
+# up to Home Assistant. Version 2025.3 deletes the helper then.
+@pytest.mark.parametrize(
+    ("renamed", "loaded"),
+    [
+        pytest.param(True, True, id="renamed"),
+        pytest.param(False, True, id="original"),
+        pytest.param(True, False, id="renamed-unloaded"),
+    ],
+)
+async def test_delete_keeps_helper_entity(
+    hass, entry, family, caplog, renamed, loaded
+) -> None:
+    """A helper without a config entry outlives the device it was put on."""
+    entities = er.async_get(hass)
+    device_id = entities.async_get(FAMILY).device_id
+    helper = entities.async_get_or_create("sensor", "template", "1", device_id=device_id)
+
+    await _delete(hass, entry, family, renamed, loaded)
+
+    assert _left_behind(hass, entry) == (set(), {"Evolution API (main)"})
+    assert entities.async_get(helper.entity_id).device_id is None
+    assert "deprecated" not in caplog.text

@@ -232,6 +232,18 @@ async def _resolve_media(hass: HomeAssistant, kind: str, media: str) -> str:
     raise ValueError(f"Could not resolve {kind}: {media}")
 
 
+async def _async_prepare_media(
+    call: ServiceCall, kind: str, media: str
+) -> tuple[EvolutionApiClient, str, str]:
+    """Return the client, who gets the message, and the media to send."""
+    client, number = _get_receiver(call)
+    content = await _resolve_media(call.hass, kind, media)
+    if ATTR_RECIPIENT in call.data:
+        # It may have been deleted or edited while the media was read.
+        client, number = _get_receiver(call)
+    return client, number, content
+
+
 async def _async_send_text(call: ServiceCall) -> ServiceResponse:
     """Send a text message."""
     client, number = _get_receiver(call)
@@ -249,13 +261,13 @@ async def _async_send_text(call: ServiceCall) -> ServiceResponse:
 
 async def _async_send_media(call: ServiceCall) -> ServiceResponse:
     """Send an image, video or document."""
-    client, number = _get_receiver(call)
     with _log_failure("send media"):
+        client, number, content = await _async_prepare_media(
+            call, "media", call.data[ATTR_MEDIA_URL]
+        )
         reply = await client.send_media(
             number=number,
-            media_url=await _resolve_media(
-                call.hass, "media", call.data[ATTR_MEDIA_URL]
-            ),
+            media_url=content,
             media_type=call.data[ATTR_MEDIA_TYPE],
             caption=call.data.get(ATTR_MEDIA_CAPTION),
             filename=call.data.get(ATTR_FILENAME),
@@ -267,13 +279,13 @@ async def _async_send_media(call: ServiceCall) -> ServiceResponse:
 
 async def _async_send_audio(call: ServiceCall) -> ServiceResponse:
     """Send a voice note."""
-    client, number = _get_receiver(call)
     with _log_failure("send audio"):
+        client, number, content = await _async_prepare_media(
+            call, "audio", call.data[ATTR_AUDIO_URL]
+        )
         reply = await client.send_audio(
             number=number,
-            audio_url=await _resolve_media(
-                call.hass, "audio", call.data[ATTR_AUDIO_URL]
-            ),
+            audio_url=content,
             delay=call.data[ATTR_DELAY],
             instance_id=call.data.get(ATTR_INSTANCE_ID),
         )
@@ -282,13 +294,13 @@ async def _async_send_audio(call: ServiceCall) -> ServiceResponse:
 
 async def _async_send_sticker(call: ServiceCall) -> ServiceResponse:
     """Send a sticker."""
-    client, number = _get_receiver(call)
     with _log_failure("send sticker"):
+        client, number, content = await _async_prepare_media(
+            call, "sticker", call.data[ATTR_STICKER_URL]
+        )
         reply = await client.send_sticker(
             number=number,
-            sticker_url=await _resolve_media(
-                call.hass, "sticker", call.data[ATTR_STICKER_URL]
-            ),
+            sticker_url=content,
             delay=call.data[ATTR_DELAY],
             instance_id=call.data.get(ATTR_INSTANCE_ID),
         )

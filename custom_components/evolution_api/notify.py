@@ -99,8 +99,32 @@ def _remove_deleted_recipients(
                 and identifier.startswith(f"{entry.entry_id}_")
                 and identifier not in identifiers
             ):
-                devices.async_remove_device(device.id)
+                _remove_device(hass, entry, device)
                 break
+
+
+@callback
+def _remove_device(
+    hass: HomeAssistant, entry: EvolutionApiConfigEntry, device: dr.DeviceEntry
+) -> None:
+    """Remove a device from the entry without deleting anyone else's entities."""
+    devices = dr.async_get(hass)
+    # In newer Home Assistant versions a device has a single config entry, and
+    # entities of other integrations outlive it.
+    if hasattr(device, "config_entry_id"):
+        devices.async_remove_device(device.id)
+        return
+
+    if device.config_entries == {entry.entry_id}:
+        # The device is about to go, and would take every entity on it along.
+        entities = er.async_get(hass)
+        for item in er.async_entries_for_device(
+            entities, device.id, include_disabled_entities=True
+        ):
+            if item.config_entry_id != entry.entry_id:
+                entities.async_update_entity(item.entity_id, device_id=None)
+    # This removes the device as well, unless another config entry uses it.
+    devices.async_update_device(device.id, remove_config_entry_id=entry.entry_id)
 
 
 def _device_name(subentry: ConfigSubentry) -> str:
