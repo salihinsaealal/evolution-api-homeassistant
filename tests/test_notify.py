@@ -7,11 +7,16 @@ from unittest.mock import patch
 
 import aiohttp
 import pytest
-from homeassistant.config_entries import ConfigEntryState, ConfigSubentry
+from homeassistant.config_entries import (
+    SIGNAL_CONFIG_ENTRY_CHANGED,
+    ConfigEntryState,
+    ConfigSubentry,
+)
+from homeassistant.core import callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
-from homeassistant.helpers.entity_component import async_prepare_setup_platform
+from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.setup import async_setup_component
 from pytest_homeassistant_custom_component.test_util.aiohttp import (
     AiohttpClientMockResponse,
@@ -23,9 +28,8 @@ FAMILY_JID = "120363000000000001@g.us"
 ALICE = "notify.whatsapp_alice"
 ALICE_NUMBER = "60111111111"
 SEND_TEXT = "https://evo.test/message/sendText/main"
-PREPARE_PLATFORM = (
-    "homeassistant.helpers.entity_component.async_prepare_setup_platform"
-)
+BOB = "notify.whatsapp_bob"
+BOB_NUMBER = "60122222222"
 
 
 def _recipient(name: str, target: str, subentry_type: str = "recipient"):
@@ -217,9 +221,76 @@ async def test_last_sent_time_survives_changes(hass, entry, family) -> None:
     sent_at = hass.states.get(FAMILY).state
 
     _add(hass, entry, "Alice", ALICE_NUMBER)
+    _edit(hass, entry, family, title="Relatives")
     await hass.async_block_till_done()
 
     assert hass.states.get(FAMILY).state == sent_at != "unknown"
+
+
+async def test_other_recipients_are_never_interrupted(
+    hass, api, entry, family
+) -> None:
+    """A message to one recipient gets through at every moment of a change."""
+    sends = []
+    gone = []
+
+    @callback
+    def _send_now(*args) -> None:
+        sends.append(hass.async_create_task(_send(hass, FAMILY, f"{len(sends)}")))
+
+    @callback
+    def _state_changed(event) -> None:
+        state = event.data["new_state"]
+        lost = state is None or state.state == "unavailable"
+        if event.data["entity_id"] != FAMILY:
+            _send_now()
+        elif lost:
+            gone.append(state)
+            _send_now()
+
+    async_dispatcher_connect(hass, SIGNAL_CONFIG_ENTRY_CHANGED, _send_now)
+    hass.bus.async_listen("state_changed", _state_changed)
+    hass.bus.async_listen(er.EVENT_ENTITY_REGISTRY_UPDATED, _send_now)
+    hass.bus.async_listen(dr.EVENT_DEVICE_REGISTRY_UPDATED, _send_now)
+
+    async def _changed() -> None:
+        for _ in range(20):
+            _send_now()
+            await asyncio.sleep(0)
+        await hass.async_block_till_done()
+
+    alice = _add(hass, entry, "Alice", ALICE_NUMBER)
+    await _changed()
+    _edit(hass, entry, alice, title="Alice B")
+    await _changed()
+    _edit(hass, entry, alice, data={"target": BOB_NUMBER, "kind": "person"})
+    _edit(hass, entry, alice, title="Bob")
+    await _changed()
+    hass.config_entries.async_remove_subentry(entry, alice.subentry_id)
+    await _changed()
+
+    # The listeners sent some as well, in the middle of the changes.
+    assert len(sends) > 4 * 20
+    received = {int(body["text"]) for _, body in _sent(api)}
+    assert set(range(len(sends))) - received == set()
+    assert gone == []
+
+
+async def test_edit_keeps_entity_available(hass, api, entry, family) -> None:
+    """An edited recipient can be messaged at once, at its new target."""
+    states = []
+    hass.bus.async_listen("state_changed", lambda event: states.append(event.data))
+
+    _edit(
+        hass, entry, family, title="Bob", data={"target": BOB_NUMBER, "kind": "person"}
+    )
+    await _send(hass, FAMILY)
+    await hass.async_block_till_done()
+
+    assert _sent(api) == [(SEND_TEXT, _text(BOB_NUMBER, "hi"))]
+    assert states
+    for data in states:
+        assert data["new_state"] and data["new_state"].state != "unavailable"
 
 
 @pytest.mark.parametrize("reachable", [True, False])
@@ -272,7 +343,7 @@ async def test_changes_in_quick_succession(hass, entry, setup_entry, caplog) -> 
     _add(hass, entry, "Alice", ALICE_NUMBER)
     await asyncio.sleep(0)
     _edit(hass, entry, first, title="Relatives")
-    third = _add(hass, entry, "Bob", "60122222222")
+    third = _add(hass, entry, "Bob", BOB_NUMBER)
     await asyncio.sleep(0)
     hass.config_entries.async_remove_subentry(entry, third.subentry_id)
     await hass.async_block_till_done()
@@ -312,7 +383,7 @@ async def test_changed_title_touches_nothing(hass, entry, family) -> None:
 
 
 async def test_recipient_added_during_first_poll(
-    hass, starting_entry, first_answer
+    hass, api, starting_entry, first_answer
 ) -> None:
     """A recipient added while the server is slow to answer is not lost."""
     # Let the notify platform finish, so that it has not seen the recipient.
@@ -322,9 +393,15 @@ async def test_recipient_added_during_first_poll(
     assert starting_entry.state is ConfigEntryState.SETUP_IN_PROGRESS
 
     _add(hass, starting_entry, "Alice", ALICE_NUMBER)
+    async with asyncio.timeout(2):
+        while not hass.states.get(ALICE):
+            await asyncio.sleep(0.01)
+
+    assert starting_entry.state is ConfigEntryState.SETUP_IN_PROGRESS
+    await _send(hass, ALICE)
+    assert _sent(api) == [(SEND_TEXT, _text(ALICE_NUMBER, "hi"))]
     first_answer.set()
     await hass.async_block_till_done()
-
     assert starting_entry.state is ConfigEntryState.LOADED
     assert _usable(hass, ALICE)
 
@@ -411,30 +488,33 @@ async def test_send_in_progress_finishes(hass, api, entry, family, change) -> No
 
     assert _sent(api) == [(SEND_TEXT, _text(FAMILY_JID, "hi"))]
     assert _usable(hass, FAMILY)
+    if change == "recipient":
+        assert hass.states.get(FAMILY).state != "unknown"
 
 
 @pytest.mark.parametrize("action", ["async_unload", "async_reload", "async_remove"])
-async def test_unload_while_recipients_are_applied(
-    hass, entry, family, action, caplog
-) -> None:
-    """Unloading waits for a refresh of the recipients that is under way."""
-    refreshing = asyncio.Event()
+async def test_changes_while_unloading(hass, api, entry, family, action, caplog) -> None:
+    """A change made while the entry unloads neither fails nor reloads it."""
+    unloaded = asyncio.Event()
     proceed = asyncio.Event()
+    unload_platforms = hass.config_entries.async_unload_platforms
 
-    async def _prepare(*args):
-        refreshing.set()
+    async def _unload(*args):
+        result = await unload_platforms(*args)
+        unloaded.set()
         await proceed.wait()
-        return await async_prepare_setup_platform(*args)
+        return result
 
-    with patch(PREPARE_PLATFORM, _prepare):
-        _add(hass, entry, "Alice", ALICE_NUMBER)
-        async with asyncio.timeout(2):
-            await refreshing.wait()
+    with patch.object(hass.config_entries, "async_unload_platforms", _unload):
         task = hass.async_create_task(
             getattr(hass.config_entries, action)(entry.entry_id)
         )
-        # This one is still waiting when the entry goes away.
-        _add(hass, entry, "Bob", "60122222222")
+        async with asyncio.timeout(2):
+            await unloaded.wait()
+        _add(hass, entry, "Bob", BOB_NUMBER)
+        hass.config_entries.async_update_entry(
+            entry, data={**entry.data, "api_key": "key-9"}
+        )
         await asyncio.sleep(0)
         proceed.set()
         result = await task
@@ -443,40 +523,41 @@ async def test_unload_while_recipients_are_applied(
     if action == "async_remove":
         assert result == {"require_restart": False}
         assert _notify_ids(hass) == set()
+    elif action == "async_unload":
+        assert result is True
+        assert entry.state is ConfigEntryState.NOT_LOADED
+        assert hass.states.get(BOB) is None
     else:
         assert result is True
-        loaded = action == "async_reload"
-        assert entry.state is (
-            ConfigEntryState.LOADED if loaded else ConfigEntryState.NOT_LOADED
-        )
-        assert _usable(hass, "notify.whatsapp_bob") is loaded
+        assert entry.state is ConfigEntryState.LOADED
+        assert _usable(hass, FAMILY)
+        api.clear()
+        await _send(hass, BOB)
+        assert [request[2] for request in api.requests] == ["key-9"]
     assert not [record for record in caplog.records if record.levelname == "ERROR"]
 
 
-async def test_failed_refresh_can_be_undone(hass, entry, family, caplog) -> None:
-    """After a refresh that failed, the entry still unloads and recovers."""
-    with patch(PREPARE_PLATFORM, return_value=None):
-        _add(hass, entry, "Alice", ALICE_NUMBER)
-        await hass.async_block_till_done()
-    assert not _usable(hass, FAMILY)
+async def test_failed_recipient_does_not_affect_others(hass, api, entry, family) -> None:
+    """If one recipient cannot be added, the others can. A change retries it."""
+    alice = _recipient("Alice", ALICE_NUMBER)
+    register = er.EntityRegistry.async_get_or_create
 
-    assert await hass.config_entries.async_reload(entry.entry_id)
+    def _register(self, domain, platform, unique_id, **kwargs):
+        if alice.subentry_id in unique_id:
+            raise HomeAssistantError("Cannot be added")
+        return register(self, domain, platform, unique_id, **kwargs)
+
+    with patch.object(er.EntityRegistry, "async_get_or_create", _register):
+        hass.config_entries.async_add_subentry(entry, alice)
+        _add(hass, entry, "Bob", BOB_NUMBER)
+        await hass.async_block_till_done()
+        assert hass.states.get(ALICE) is None
+        await _send(hass, FAMILY)
+        await _send(hass, BOB)
+        assert len(_sent(api)) == 2
+
+    _edit(hass, entry, family, title="Relatives")
     await hass.async_block_till_done()
 
-    assert entry.state is ConfigEntryState.LOADED
-    assert _usable(hass, FAMILY)
-    assert _usable(hass, ALICE)
-    assert "never" not in caplog.text
-
-
-async def test_next_change_repairs_failed_refresh(hass, entry, family) -> None:
-    """After a refresh that failed, the next change brings all entities back."""
-    with patch(PREPARE_PLATFORM, return_value=None):
-        _add(hass, entry, "Alice", ALICE_NUMBER)
-        await hass.async_block_till_done()
-
-    _add(hass, entry, "Bob", "60122222222")
-    await hass.async_block_till_done()
-
-    for entity_id in (FAMILY, ALICE, "notify.whatsapp_bob"):
+    for entity_id in (FAMILY, ALICE, BOB):
         assert _usable(hass, entity_id)

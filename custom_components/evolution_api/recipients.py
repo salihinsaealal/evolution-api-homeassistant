@@ -2,32 +2,8 @@
 from __future__ import annotations
 
 import re
-from typing import NamedTuple
-
-from homeassistant.config_entries import ConfigEntry
-
-from .const import CONF_TARGET, SUBENTRY_RECIPIENT
 
 GROUP_SUFFIX = "@g.us"
-
-
-class Recipient(NamedTuple):
-    """A saved recipient."""
-
-    name: str
-    target: str
-
-
-def saved_recipients(entry: ConfigEntry) -> dict[str, Recipient]:
-    """Return a copy of the saved recipients by subentry ID.
-
-    Home Assistant edits subentries in place, so they cannot be compared later.
-    """
-    return {
-        subentry.subentry_id: Recipient(subentry.title, subentry.data[CONF_TARGET])
-        for subentry in entry.subentries.values()
-        if subentry.subentry_type == SUBENTRY_RECIPIENT
-    }
 
 
 def normalize_person(value: str) -> str:

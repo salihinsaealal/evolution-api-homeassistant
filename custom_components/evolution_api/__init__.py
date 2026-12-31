@@ -25,7 +25,6 @@ from .coordinator import (
 )
 from .entity import instance_device_info
 from .media import get_media_content
-from .recipients import saved_recipients
 from .services import async_setup_services
 from .storage import EvolutionApiStorage
 
@@ -88,44 +87,22 @@ async def async_unload_entry(
     hass: HomeAssistant, entry: EvolutionApiConfigEntry
 ) -> bool:
     """Unload a config entry."""
-    platforms = list(PLATFORMS)
-    if entry.runtime_data.loaded_recipients is None:
-        # A refresh of the recipients failed halfway. Older Home Assistant
-        # versions fail to unload a platform that is not loaded.
-        platforms.remove(Platform.NOTIFY)
-    return await hass.config_entries.async_unload_platforms(entry, platforms)
+    return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
 
 
 async def async_entry_updated(
     hass: HomeAssistant, entry: EvolutionApiConfigEntry
 ) -> None:
-    """Apply a change to the config entry."""
+    """Reload the config entry if its settings changed.
+
+    The notify platform applies changes to the recipients itself.
+    """
     # Home Assistant holds this lock while it sets up, unloads or removes the
-    # entry. Waiting for it applies changes one at a time and never during
-    # any of those.
+    # entry. Only after that is it clear whether the new settings are in use.
     async with entry.setup_lock:
-        if entry.state is not ConfigEntryState.LOADED:
-            # The next setup reads the current settings and recipients.
-            return
-        if dict(entry.data) == entry.runtime_data.loaded_data:
-            await _async_refresh_recipients(hass, entry)
+        if (
+            entry.state is not ConfigEntryState.LOADED
+            or dict(entry.data) == entry.runtime_data.loaded_data
+        ):
             return
     await hass.config_entries.async_reload(entry.entry_id)
-
-
-async def _async_refresh_recipients(
-    hass: HomeAssistant, entry: EvolutionApiConfigEntry
-) -> None:
-    """Reload only the notify platform, if the recipients changed.
-
-    A full reload would briefly take down the actions and the other entities.
-    The caller holds entry.setup_lock.
-    """
-    data = entry.runtime_data
-    if data.loaded_recipients == saved_recipients(entry):
-        return
-    if data.loaded_recipients is not None:
-        data.loaded_recipients = None
-        await hass.config_entries.async_unload_platforms(entry, [Platform.NOTIFY])
-    # The platform fills in loaded_recipients again.
-    await hass.config_entries.async_forward_entry_setups(entry, [Platform.NOTIFY])

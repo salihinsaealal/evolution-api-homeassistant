@@ -2,15 +2,19 @@
 from __future__ import annotations
 
 from homeassistant.components.notify import NotifyEntity, NotifyEntityFeature
-from homeassistant.core import HomeAssistant
+from homeassistant.config_entries import ConfigEntryState, ConfigSubentry
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.device_registry import DeviceInfo
-from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
+from homeassistant.helpers.entity_platform import (
+    AddConfigEntryEntitiesCallback,
+    async_get_current_platform,
+)
 
 from .api import EvolutionApiError
-from .const import DOMAIN
+from .const import CONF_TARGET, DOMAIN, SUBENTRY_RECIPIENT
 from .coordinator import EvolutionApiConfigEntry
-from .recipients import Recipient, saved_recipients
 
 PARALLEL_UPDATES = 0
 
@@ -20,14 +24,43 @@ async def async_setup_entry(
     entry: EvolutionApiConfigEntry,
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
-    """Set up an entity for each saved recipient."""
-    recipients = saved_recipients(entry)
-    entry.runtime_data.loaded_recipients = recipients
-    for subentry_id, recipient in recipients.items():
-        async_add_entities(
-            [RecipientNotifyEntity(entry, subentry_id, recipient)],
-            config_subentry_id=subentry_id,
-        )
+    """Keep one entity for each saved recipient."""
+    platform = async_get_current_platform()
+
+    @callback
+    def _apply_recipients() -> None:
+        """Add missing entities and update the others in place.
+
+        Reloading the platform instead would drop messages sent meanwhile.
+        Home Assistant itself removes the entity of a deleted recipient.
+        """
+        present = {entity.unique_id: entity for entity in platform.entities.values()}
+        for subentry in entry.subentries.values():
+            if subentry.subentry_type != SUBENTRY_RECIPIENT:
+                continue
+            entity = RecipientNotifyEntity(entry, subentry)
+            if entity.unique_id in present:
+                present[entity.unique_id].async_update_recipient(subentry)
+            else:
+                async_add_entities([entity], config_subentry_id=subentry.subentry_id)
+
+    async def _async_entry_updated(
+        hass: HomeAssistant, entry: EvolutionApiConfigEntry
+    ) -> None:
+        """Apply changed recipients, unless the entry is being unloaded."""
+        if entry.state in (
+            ConfigEntryState.SETUP_IN_PROGRESS,
+            ConfigEntryState.LOADED,
+        ):
+            _apply_recipients()
+
+    entry.async_on_unload(entry.add_update_listener(_async_entry_updated))
+    _apply_recipients()
+
+
+def _device_name(subentry: ConfigSubentry) -> str:
+    """Return the device name of a recipient."""
+    return f"WhatsApp {subentry.title}"
 
 
 class RecipientNotifyEntity(NotifyEntity):
@@ -38,17 +71,18 @@ class RecipientNotifyEntity(NotifyEntity):
     _attr_supported_features = NotifyEntityFeature.TITLE
 
     def __init__(
-        self, entry: EvolutionApiConfigEntry, subentry_id: str, recipient: Recipient
+        self, entry: EvolutionApiConfigEntry, subentry: ConfigSubentry
     ) -> None:
         """Initialize the entity."""
         # Kept here because runtime_data goes away on unload, which may happen
         # while a message is being sent.
         self._client = entry.runtime_data.client
-        self._target = recipient.target
-        self._attr_unique_id = f"{entry.entry_id}_{subentry_id}_notify"
+        self._subentry = subentry
+        device_identifier = f"{entry.entry_id}_{subentry.subentry_id}"
+        self._attr_unique_id = f"{device_identifier}_notify"
         self._attr_device_info = DeviceInfo(
-            identifiers={(DOMAIN, f"{entry.entry_id}_{subentry_id}")},
-            name=f"WhatsApp {recipient.name}",
+            identifiers={(DOMAIN, device_identifier)},
+            name=_device_name(subentry),
             manufacturer="Evolution API",
             model="WhatsApp Recipient",
         )
@@ -58,10 +92,20 @@ class RecipientNotifyEntity(NotifyEntity):
         else:
             self._attr_device_info["via_device"] = (DOMAIN, entry.entry_id)
 
+    @callback
+    def async_update_recipient(self, subentry: ConfigSubentry) -> None:
+        """Use the current name and target of the recipient."""
+        self._subentry = subentry
+        if self.device_entry is not None:
+            # The entity is named after its device and follows this change.
+            dr.async_get(self.hass).async_update_device(
+                self.device_entry.id, name=_device_name(subentry)
+            )
+
     async def async_send_message(self, message: str, title: str | None = None) -> None:
         """Send a message, with the title in bold above it."""
         text = f"*{title}*\n{message}" if title else message
         try:
-            await self._client.send_text(self._target, text)
+            await self._client.send_text(self._subentry.data[CONF_TARGET], text)
         except EvolutionApiError as err:
             raise HomeAssistantError(str(err)) from err
