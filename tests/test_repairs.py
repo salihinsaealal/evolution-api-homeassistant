@@ -1,0 +1,185 @@
+"""Tests for the warnings about a lost connection."""
+from __future__ import annotations
+
+import asyncio
+from datetime import timedelta
+
+import aiohttp
+import pytest
+from homeassistant.helpers import issue_registry as ir
+from homeassistant.util import dt as dt_util
+from pytest_homeassistant_custom_component.common import async_fire_time_changed
+from pytest_homeassistant_custom_component.test_util.aiohttp import (
+    AiohttpClientMockResponse,
+)
+
+from test_config_flow import _read
+
+DOMAIN = "evolution_api"
+
+OPEN = {"json": {"instance": {"state": "open"}}}
+CLOSED = {"json": {"instance": {"state": "close"}}}
+UNREACHABLE = {"exc": aiohttp.ClientConnectionError()}
+REJECTED = {"status": 401}
+
+
+def _issues(hass) -> set[str]:
+    """Return the IDs of the warnings the integration shows."""
+    return {
+        issue_id
+        for (domain, issue_id), issue in ir.async_get(hass).issues.items()
+        if domain == DOMAIN and issue.active
+    }
+
+
+@pytest.fixture
+def poll(hass, api):
+    """Return a helper that lets the next polls get the given answers."""
+    now = dt_util.utcnow()
+
+    async def _poll(*answers: dict) -> None:
+        nonlocal now
+        for answer in answers:
+            api.respond("get", "https://evo.test/instance/", **answer)
+            api.clear()
+            now += timedelta(seconds=61)
+            async_fire_time_changed(hass, now)
+            await hass.async_block_till_done()
+            assert len(api.requests) == 1
+
+    return _poll
+
+
+@pytest.mark.parametrize(
+    ("answer", "cause"),
+    [(CLOSED, "disconnected"), (UNREACHABLE, "unreachable")],
+    ids=["disconnected", "unreachable"],
+)
+async def test_third_bad_poll_warns(
+    hass, entry, setup_entry, poll, answer, cause
+) -> None:
+    """Two bad polls stay quiet, the third warns, and a good one clears it."""
+    await setup_entry(entry)
+
+    await poll(answer, answer)
+    assert _issues(hass) == set()
+
+    await poll(answer)
+    assert _issues(hass) == {f"{cause}_{entry.entry_id}"}
+    issue = ir.async_get(hass).async_get_issue(DOMAIN, f"{cause}_{entry.entry_id}")
+    assert issue.severity is ir.IssueSeverity.WARNING
+    assert not issue.is_fixable
+    assert not issue.is_persistent
+    assert issue.translation_placeholders == {"name": entry.title}
+    text = _read("translations/en.json")["issues"][issue.translation_key]
+    assert "{name}" in text["title"] + text["description"]
+
+    await poll(OPEN)
+    assert _issues(hass) == set()
+
+    await poll(answer, answer)
+    assert _issues(hass) == set()
+
+
+async def test_short_interruptions_stay_quiet(hass, entry, setup_entry, poll) -> None:
+    """The bad polls have to come in a row."""
+    await setup_entry(entry)
+
+    await poll(CLOSED, CLOSED, OPEN, CLOSED, CLOSED, OPEN, UNREACHABLE, UNREACHABLE)
+
+    assert _issues(hass) == set()
+
+
+async def test_other_cause_replaces_warning(hass, entry, setup_entry, poll) -> None:
+    """Only the warning about the present cause is shown."""
+    await setup_entry(entry)
+
+    await poll(CLOSED, CLOSED, CLOSED, UNREACHABLE)
+    assert _issues(hass) == {f"unreachable_{entry.entry_id}"}
+
+    await poll(CLOSED)
+    assert _issues(hass) == {f"disconnected_{entry.entry_id}"}
+
+
+async def test_rejected_key_does_not_warn(hass, entry, setup_entry, poll) -> None:
+    """A rejected key has its own prompt and replaces a warning."""
+    await setup_entry(entry)
+
+    await poll(REJECTED, REJECTED, REJECTED, REJECTED)
+    assert _issues(hass) == set()
+
+    await poll(CLOSED, CLOSED, REJECTED, CLOSED)
+    assert _issues(hass) == set()
+
+    await poll(UNREACHABLE, UNREACHABLE)
+    assert _issues(hass) == {f"unreachable_{entry.entry_id}"}
+    await poll(REJECTED)
+    assert _issues(hass) == set()
+
+
+@pytest.mark.parametrize("action", ["async_remove", "async_unload"])
+async def test_warning_goes_with_the_server(
+    hass, entry, setup_entry, poll, action
+) -> None:
+    """Removing or unloading the server clears its warning."""
+    await setup_entry(entry)
+    await poll(CLOSED, CLOSED, CLOSED)
+    assert _issues(hass)
+
+    await getattr(hass.config_entries, action)(entry.entry_id)
+    await hass.async_block_till_done()
+
+    assert _issues(hass) == set()
+
+
+async def test_late_answer_does_not_warn_after_removal(
+    hass, api, entry, setup_entry, poll
+) -> None:
+    """A status that arrives after the server was removed is ignored."""
+    await setup_entry(entry)
+    await poll(CLOSED, CLOSED)
+    polling = asyncio.Event()
+    answer = asyncio.Event()
+
+    async def _answer(method, url, data):
+        # The button asks for the state itself, and then has it polled.
+        if len(api.requests) == 2:
+            polling.set()
+            await answer.wait()
+        return AiohttpClientMockResponse(method, url, **CLOSED)
+
+    api.respond("get", "https://evo.test/instance/", side_effect=_answer)
+    api.clear()
+    press = hass.async_create_task(
+        hass.services.async_call(
+            "button",
+            "press",
+            {"entity_id": "button.evolution_api_main_refresh_connection"},
+            blocking=True,
+        )
+    )
+    async with asyncio.timeout(5):
+        await polling.wait()
+    await hass.config_entries.async_remove(entry.entry_id)
+    answer.set()
+    await press
+    await hass.async_block_till_done()
+
+    assert _issues(hass) == set()
+
+
+async def test_warnings_are_kept_per_server(
+    hass, entry, entry_two, setup_entry, poll, api
+) -> None:
+    """A server that is down does not affect the other one."""
+    await setup_entry(entry)
+    await setup_entry(entry_two)
+    api.respond("get", "https://evo.test/instance/", **CLOSED)
+
+    for minutes in (1, 2, 3):
+        async_fire_time_changed(
+            hass, dt_util.utcnow() + timedelta(seconds=61 * minutes)
+        )
+        await hass.async_block_till_done()
+
+    assert _issues(hass) == {f"disconnected_{entry.entry_id}"}

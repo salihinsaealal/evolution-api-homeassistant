@@ -54,6 +54,11 @@ FAILURES = [
         "instance_not_connected",
         id="closed",
     ),
+    pytest.param(
+        {"status": 503, "text": '{"code": "LICENSE_REQUIRED"}'},
+        "license_required",
+        id="no-license",
+    ),
 ]
 
 
@@ -85,3 +90,34 @@ async def test_options_form_error(
 
     assert result["errors"] == {"base": error}
     assert error in _read("translations/en.json")["options"]["error"]
+
+
+async def test_options_form_unexpected_answer(hass, api, entry, setup_entry) -> None:
+    """The Configure screen has no text of its own for an unexpected answer."""
+    await setup_entry(entry)
+    form = await hass.config_entries.options.async_init(entry.entry_id)
+    api.respond("get", "https://evo.test/instance/", json=[])
+
+    result = await hass.config_entries.options.async_configure(
+        form["flow_id"], USER_INPUT
+    )
+
+    assert result["errors"] == {"base": "cannot_connect"}
+
+
+async def test_options_form_saves(hass, api, entry, setup_entry) -> None:
+    """The Configure screen shows the current settings and saves changed ones."""
+    await setup_entry(entry)
+    form = await hass.config_entries.options.async_init(entry.entry_id)
+    assert {str(key): key.default() for key in form["data_schema"].schema} == dict(
+        entry.data
+    )
+
+    result = await hass.config_entries.options.async_configure(
+        form["flow_id"], {**USER_INPUT, "api_key": "key-new"}
+    )
+    await hass.async_block_till_done()
+
+    assert result["type"] == "create_entry"
+    assert entry.data["api_key"] == "key-new"
+    assert entry.unique_id == "https://evo.test_main"

@@ -4,6 +4,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import re
+from collections.abc import Callable
 from typing import Any
 
 import aiohttp
@@ -119,13 +120,19 @@ class EvolutionApiClient:
         instance_id: str,
         api_key: str,
         verify_ssl: bool = True,
+        on_key_rejected: Callable[[], None] | None = None,
     ) -> None:
-        """Initialize the API client."""
+        """Initialize the API client.
+
+        on_key_rejected is called when the server rejects the API key for
+        instance_id itself. For another instance the key may just not be valid.
+        """
         self._session = session
         self._server_url = server_url.rstrip("/")
         self._instance_id = instance_id
         self._api_key = api_key
         self._verify_ssl = verify_ssl
+        self._on_key_rejected = on_key_rejected
 
     @property
     def headers(self) -> dict[str, str]:
@@ -145,6 +152,7 @@ class EvolutionApiClient:
     ) -> dict[str, Any]:
         """Make a request to the Evolution API."""
         target_instance = instance_id if instance_id else self._instance_id
+        own_instance = target_instance == self._instance_id
 
         if include_instance:
             url = f"{self._server_url}{endpoint}/{target_instance}"
@@ -157,22 +165,22 @@ class EvolutionApiClient:
                     async with self._session.get(
                         url, headers=self.headers, ssl=self._verify_ssl
                     ) as response:
-                        return await self._handle_response(response)
+                        return await self._handle_response(response, own_instance)
                 elif method.upper() == "POST":
                     async with self._session.post(
                         url, headers=self.headers, json=data, ssl=self._verify_ssl
                     ) as response:
-                        return await self._handle_response(response)
+                        return await self._handle_response(response, own_instance)
                 elif method.upper() == "PUT":
                     async with self._session.put(
                         url, headers=self.headers, json=data, ssl=self._verify_ssl
                     ) as response:
-                        return await self._handle_response(response)
+                        return await self._handle_response(response, own_instance)
                 elif method.upper() == "DELETE":
                     async with self._session.delete(
                         url, headers=self.headers, ssl=self._verify_ssl
                     ) as response:
-                        return await self._handle_response(response)
+                        return await self._handle_response(response, own_instance)
                 else:
                     raise ValueError(f"Unsupported HTTP method: {method}")
         except (asyncio.TimeoutError, aiohttp.ClientError) as err:
@@ -181,11 +189,18 @@ class EvolutionApiClient:
             raise error from err
 
     async def _handle_response(
-        self, response: aiohttp.ClientResponse
+        self, response: aiohttp.ClientResponse, own_instance: bool = True
     ) -> dict[str, Any]:
         """Handle the API response."""
         if response.status >= 400:
-            raise _response_error(response.status, await response.text())
+            error = _response_error(response.status, await response.text())
+            if (
+                own_instance
+                and self._on_key_rejected is not None
+                and isinstance(error, EvolutionApiAuthError)
+            ):
+                self._on_key_rejected()
+            raise error
 
         try:
             return await response.json()

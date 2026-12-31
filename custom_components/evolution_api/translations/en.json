@@ -16,6 +16,32 @@
           "api_key": "Your Evolution API authentication key",
           "verify_ssl": "Enable SSL certificate verification (recommended for production)"
         }
+      },
+      "reauth_confirm": {
+        "title": "Enter a new API key",
+        "description": "The server rejected the API key of {name}. Enter a new one. Everything else stays as it is.",
+        "data": {
+          "api_key": "API Key"
+        },
+        "data_description": {
+          "api_key": "You can find it in the Evolution API manager"
+        }
+      },
+      "reconfigure": {
+        "title": "Change server details",
+        "description": "Your saved recipients are kept.",
+        "data": {
+          "server_url": "Server URL",
+          "instance_id": "Instance ID",
+          "api_key": "API Key",
+          "verify_ssl": "Verify SSL Certificate"
+        },
+        "data_description": {
+          "server_url": "The address of your Evolution API server",
+          "instance_id": "The unique identifier for your WhatsApp instance",
+          "api_key": "Your Evolution API authentication key",
+          "verify_ssl": "Enable SSL certificate verification (recommended for production)"
+        }
       }
     },
     "error": {
@@ -23,10 +49,13 @@
       "invalid_auth": "Invalid API key. Please check your credentials.",
       "instance_not_connected": "The WhatsApp instance is not connected. Please scan the QR code in Evolution API dashboard.",
       "instance_not_found": "Instance not found. Check the instance ID and the server URL.",
-      "unknown": "An unexpected error occurred. Please check the logs for more details."
+      "unknown": "An unexpected error occurred. Please check the logs for more details.",
+      "license_required": "Evolution API needs to be activated. Open its manager page to activate it."
     },
     "abort": {
-      "already_configured": "This Evolution API instance is already configured."
+      "already_configured": "This Evolution API instance is already configured.",
+      "reauth_successful": "The new API key was saved.",
+      "reconfigure_successful": "The server details were saved."
     }
   },
   "options": {
@@ -46,7 +75,8 @@
       "cannot_connect": "Failed to connect to the Evolution API server.",
       "invalid_auth": "Invalid API key.",
       "instance_not_connected": "The WhatsApp instance is not connected.",
-      "instance_not_found": "Instance not found. Check the instance ID and the server URL."
+      "instance_not_found": "Instance not found. Check the instance ID and the server URL.",
+      "license_required": "Evolution API needs to be activated. Open its manager page to activate it."
     }
   },
   "config_subentries": {
@@ -146,6 +176,16 @@
     },
     "recipient_not_loaded": {
       "message": "The Evolution API server of this recipient is not loaded. Check the integration in Settings > Devices & services."
+    }
+  },
+  "issues": {
+    "disconnected": {
+      "title": "WhatsApp is disconnected from {name}",
+      "description": "Messages cannot be sent until WhatsApp is connected again. Open the Evolution API manager and scan the QR code with your phone. This warning goes away by itself once WhatsApp is connected."
+    },
+    "unreachable": {
+      "title": "{name} is not responding",
+      "description": "Home Assistant gets no usable answer from the Evolution API server, so messages cannot be sent. Check that the server is running and activated, and that the server URL and instance ID are correct. This warning goes away by itself once the server answers again."
     }
   },
   "services": {
