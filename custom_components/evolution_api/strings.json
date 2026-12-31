@@ -11,7 +11,7 @@
           "verify_ssl": "Verify SSL Certificate"
         },
         "data_description": {
-          "server_url": "The base URL of your Evolution API server (e.g., https://your-server.com)",
+          "server_url": "The base URL of your Evolution API server (e.g., your-server.com)",
           "instance_id": "The unique identifier for your WhatsApp instance",
           "api_key": "Your Evolution API authentication key",
           "verify_ssl": "Enable SSL certificate verification (recommended for production)"

@@ -11,7 +11,7 @@
           "verify_ssl": "Sahkan Sijil SSL"
         },
         "data_description": {
-          "server_url": "URL asas pelayan Evolution API anda (cth., https://pelayan-anda.com)",
+          "server_url": "URL asas pelayan Evolution API anda (cth., pelayan-anda.com)",
           "instance_id": "Pengecam unik untuk instans WhatsApp anda",
           "api_key": "Kunci pengesahan Evolution API anda",
           "verify_ssl": "Dayakan pengesahan sijil SSL (disyorkan untuk produksi)"
