@@ -12,6 +12,7 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, Upda
 
 from .api import EvolutionApiClient, EvolutionApiError
 from .const import CONF_INSTANCE_ID
+from .recipients import Recipient
 from .storage import EvolutionApiStorage
 
 _LOGGER = logging.getLogger(__name__)
@@ -29,6 +30,11 @@ class EvolutionApiData:
     groups: list[dict[str, Any]]
     # A copy of entry.data as it was when the entry was set up.
     loaded_data: dict[str, Any]
+    # The device of the instance.
+    device_id: str
+    # The recipients the notify platform has entities for, or None while that
+    # platform is not loaded.
+    loaded_recipients: dict[str, Recipient] | None = None
 
 
 type EvolutionApiConfigEntry = ConfigEntry[EvolutionApiData]
