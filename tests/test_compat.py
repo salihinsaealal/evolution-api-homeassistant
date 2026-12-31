@@ -5,8 +5,12 @@ integration's own code.
 """
 from __future__ import annotations
 
+from unittest.mock import patch
+
 import pytest
+from homeassistant.components.media_source import PlayMedia
 from homeassistant.helpers import entity_registry as er
+from homeassistant.setup import async_setup_component
 
 BASE = "https://evo.test"
 PNG = "https://files.test/a.png"
@@ -257,6 +261,51 @@ SEND_CASES = [
         },
         id="poll-full",
     ),
+    pytest.param(
+        "send_text",
+        {"target": "+60123456789", "message": "hi"},
+        "https://evo.test/message/sendText/main",
+        {"number": "+60123456789", "text": "hi", "linkPreview": True},
+        id="text-plus",
+    ),
+    pytest.param(
+        "send_text",
+        {"target": "60 12-345 6789", "message": "hi"},
+        "https://evo.test/message/sendText/main",
+        {"number": "60 12-345 6789", "text": "hi", "linkPreview": True},
+        id="text-spaces",
+    ),
+    pytest.param(
+        "send_text",
+        {"target": "60123@s.whatsapp.net", "message": "hi"},
+        "https://evo.test/message/sendText/main",
+        {"number": "60123@s.whatsapp.net", "text": "hi", "linkPreview": True},
+        id="text-jid",
+    ),
+    pytest.param(
+        "send_text",
+        {"target": "120363012345678901", "message": "hi"},
+        "https://evo.test/message/sendText/main",
+        {"number": "120363012345678901", "text": "hi", "linkPreview": True},
+        id="text-bare-group-id",
+    ),
+    pytest.param(
+        "send_contact",
+        {"target": "60123", "contact_name": "Ali", "contact_phone": "+60123456789"},
+        "https://evo.test/message/sendContact/main",
+        {
+            "number": "60123",
+            "contact": [{"fullName": "Ali", "phoneNumber": "+60123456789"}],
+        },
+        id="contact-plus",
+    ),
+    pytest.param(
+        "check_number",
+        {"phone_number": "+60123456789"},
+        "https://evo.test/chat/whatsappNumbers/main",
+        {"numbers": ["+60123456789"]},
+        id="check-number-plus",
+    ),
     # check_number and refresh_groups have no optional fields.
     pytest.param(
         "check_number",
@@ -371,6 +420,60 @@ async def test_file_path_is_sent_as_base64(
 
     assert api.requests == [
         ("POST", f"{BASE}/message/{endpoint}/main", "key-1", body)
+    ]
+
+
+@pytest.mark.parametrize(
+    ("resolved", "download"),
+    [
+        pytest.param(
+            "https://files.test/a.mp3", "https://files.test/a.mp3", id="absolute"
+        ),
+        pytest.param(
+            "/media/local/a.mp3?authSig=x",
+            "http://127.0.0.1:8765/media/local/a.mp3?authSig=x",
+            id="relative",
+        ),
+    ],
+)
+async def test_media_source_is_sent_as_base64(
+    hass, api, aioclient_mock, entry, setup_entry, resolved, download
+) -> None:
+    """A media source is downloaded and sent as raw base64.
+
+    A relative address is fetched from this Home Assistant's own port.
+    """
+    assert await async_setup_component(hass, "http", {"http": {}})
+    hass.http.server_port = 8765
+    await setup_entry(entry)
+    aioclient_mock.get(download, content=b"hello")
+    before = len(aioclient_mock.mock_calls)
+
+    with patch(
+        "homeassistant.components.media_source.async_resolve_media",
+        return_value=PlayMedia(resolved, "audio/mpeg"),
+    ) as resolve:
+        await _call(
+            hass,
+            "evolution_api",
+            "send_audio",
+            {
+                "target": "60123",
+                "audio_url": "media-source://media_source/local/a.mp3",
+            },
+        )
+
+    assert resolve.call_args.args[1] == "media-source://media_source/local/a.mp3"
+    assert [
+        (method.upper(), str(url), body)
+        for method, url, body, _ in aioclient_mock.mock_calls[before:]
+    ] == [
+        ("GET", download, None),
+        (
+            "POST",
+            f"{BASE}/message/sendWhatsAppAudio/main",
+            {"number": "60123", "audio": "aGVsbG8="},
+        ),
     ]
 
 
