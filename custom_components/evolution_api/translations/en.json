@@ -305,7 +305,7 @@
         },
         "sticker_url": {
           "name": "Sticker URL",
-          "description": "URL to the sticker (WebP) or base64 encoded content."
+          "description": "URL, local path (/config/...), or media-source:// URI. WebP format recommended."
         },
         "delay": {
           "name": "Delay (ms)",

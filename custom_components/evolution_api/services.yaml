@@ -64,7 +64,7 @@ send_text:
         boolean:
 send_media:
   name: Send Media
-  description: Send an image, video, or document via WhatsApp. Supports URLs, local files (/config/...), media-source://, or base64.
+  description: Send an image, video, or document via WhatsApp. Supports URLs, local files (/config/...) and media-source:// URIs.
   fields:
     target:
       name: Target
@@ -214,7 +214,7 @@ send_sticker:
         text:
     sticker_url:
       name: Sticker URL
-      description: URL to the sticker (WebP format) or base64 encoded content
+      description: URL, local path (/config/...), or media-source:// URI. WebP format recommended.
       required: true
       example: https://example.com/sticker.webp
       selector:
