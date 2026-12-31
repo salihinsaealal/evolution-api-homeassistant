@@ -1,6 +1,8 @@
 """Notify platform for Evolution API: one entity per saved recipient."""
 from __future__ import annotations
 
+from typing import Any
+
 from homeassistant.components.notify import (
     DOMAIN as NOTIFY_DOMAIN,
     NotifyEntity,
@@ -149,17 +151,19 @@ class RecipientNotifyEntity(NotifyEntity):
         self._entry = entry
         self._subentry = subentry
         self._attr_unique_id = recipient_unique_id(entry, subentry)
+        # Newer Home Assistant versions replace via_device with via_device_id.
+        via: dict[str, Any] = (
+            {"via_device_id": entry.runtime_data.device_id}
+            if "via_device_id" in DeviceInfo.__annotations__
+            else {"via_device": (DOMAIN, entry.entry_id)}
+        )
         self._attr_device_info = DeviceInfo(
             identifiers={(DOMAIN, recipient_device_identifier(entry, subentry))},
             name=_device_name(subentry),
             manufacturer="Evolution API",
             model="WhatsApp Recipient",
+            **via,
         )
-        # Newer Home Assistant versions replace via_device with via_device_id.
-        if "via_device_id" in DeviceInfo.__optional_keys__:
-            self._attr_device_info["via_device_id"] = entry.runtime_data.device_id
-        else:
-            self._attr_device_info["via_device"] = (DOMAIN, entry.entry_id)
 
     @callback
     def async_update_recipient(self, subentry: ConfigSubentry) -> None:

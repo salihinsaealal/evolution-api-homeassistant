@@ -23,7 +23,7 @@ from .coordinator import (
     EvolutionApiCoordinator,
     EvolutionApiData,
 )
-from .entity import instance_device_info
+from .entity import instance_device
 from .media import get_media_content
 from .services import async_setup_services
 from .storage import EvolutionApiStorage
@@ -65,7 +65,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: EvolutionApiConfigEntry)
 
     # The devices of the recipients refer to this one, so it has to exist first.
     device = dr.async_get(hass).async_get_or_create(
-        config_entry_id=entry.entry_id, **instance_device_info(entry)
+        config_entry_id=entry.entry_id, **instance_device(entry)
     )
 
     coordinator = EvolutionApiCoordinator(hass, entry, client)
