@@ -1,7 +1,13 @@
-# Evolution API Integration for Home Assistant
+![Evolution API](custom_components/evolution_api/brand/logo.png)
 
-[![hacs_badge](https://img.shields.io/badge/HACS-Custom-orange.svg)](https://github.com/custom-components/hacs)
-[![GitHub Release](https://img.shields.io/github/v/release/salihinsaealal/evolution-api-homeassistant)](https://github.com/salihinsaealal/evolution-api-homeassistant/releases)
+[![GitHub Repo stars](https://raw.githubusercontent.com/zubir2k/ha-evolution-api/badges/stars.svg)](https://github.com/zubir2k/ha-evolution-api/stargazers)
+[![hacs_badge](https://raw.githubusercontent.com/zubir2k/ha-evolution-api/badges/hacs-integration.svg)](https://github.com/hacs/integration)
+[![Download Count](https://raw.githubusercontent.com/zubir2k/ha-evolution-api/badges/installs.svg)](https://analytics.home-assistant.io/)
+[![Buy](https://raw.githubusercontent.com/zubir2k/ha-evolution-api/badges/belanja-coffee.svg)](https://zubirco.de/buymecoffee)
+[![GitHub Release](https://raw.githubusercontent.com/zubir2k/ha-evolution-api/badges/release.svg)](https://github.com/zubir2k/ha-evolution-api/releases/)
+
+> [!Note]
+> Requires Home Assistant 2024.11 or newer. On Home Assistant 2026.11+ it installs from **Settings > Marketplace**.
 
 A robust Home Assistant integration for [Evolution API](https://evolution-api.com/) that enables WhatsApp messaging automation directly from your smart home.
 
@@ -15,13 +21,14 @@ A robust Home Assistant integration for [Evolution API](https://evolution-api.co
 - 📊 **Entity Support** - Connection status sensor, groups sensor, and refresh buttons
 - 🔊 **Media Player** - Voice Speaker entity for sending audio via WhatsApp
 - 🎯 **Multi-Instance** - Override instance per service call with `instance_id`
+- 🌐 **Multilingual** - English and Bahasa Melayu (`ms.json`) UI & service translations
 
 ---
 
 ## Table of Contents
 
 - [Installation](#installation)
-- [Configuration](#configuration)
+- [Setup](#setup)
 - [Entities](#entities)
 - [Services](#services)
 - [Sending to Groups](#sending-to-groups)
@@ -29,34 +36,36 @@ A robust Home Assistant integration for [Evolution API](https://evolution-api.co
 - [Voice Speaker (Media Player)](#voice-speaker-media-player)
 - [Migration from v1.1.x](#migration-from-v11x)
 - [Troubleshooting](#troubleshooting)
+- [Removal](#️-removal)
 
 ---
 
 ## Installation
 
-### HACS (Recommended)
+### HACS / Marketplace (Recommended)
 
-1. Open HACS in Home Assistant
-2. Click on "Integrations"
-3. Click the three dots → "Custom repositories"
-4. Add `https://github.com/salihinsaealal/evolution-api-homeassistant` as "Integration"
-5. Search for "Evolution API" and install
-6. Restart Home Assistant
+[![Open your Home Assistant instance and open a repository inside the Home Assistant Community Store.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=zubir2k&repository=ha-evolution-api&category=integration)
+
+1. Click the button above (or open **HACS** → **Integrations** → three dots → **Custom repositories**).
+2. Add `https://github.com/zubir2k/ha-evolution-api` with category **Integration**.
+3. Search for **Evolution API** and click **Download**.
+4. Restart Home Assistant.
 
 ### Manual Installation
 
-1. Download `custom_components/evolution_api` from this repository
-2. Copy to your Home Assistant's `custom_components` directory
-3. Restart Home Assistant
+1. Download `evolution_api.zip` from the [latest GitHub Release](https://github.com/zubir2k/ha-evolution-api/releases/latest).
+2. Extract the zip contents into `config/custom_components/evolution_api/`.
+3. Restart Home Assistant.
 
 ---
 
-## Configuration
+## Setup
 
-1. Go to **Settings** → **Devices & Services**
-2. Click **+ Add Integration**
-3. Search for "Evolution API"
-4. Enter your details:
+[![Open your Home Assistant instance and start setting up a new integration.](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=evolution_api)
+
+1. Go to **Settings** → **Devices & services** (or click the button above).
+2. Click **+ Add Integration** and search for **Evolution API**.
+3. Enter your details:
 
 | Field | Description | Example |
 |-------|-------------|---------|
@@ -746,14 +755,26 @@ All send services now use `target` instead of `phone_number`/`group_id`:
 
 ---
 
-## Contributing
+## 🗑️ Removal
 
-Contributions welcome! Please submit a Pull Request.
+1. Go to **Settings** → **Devices & services**, select **Evolution API**, and click **Delete** on the integration entry.
+2. Open **HACS** → **Integrations**, find **Evolution API**, and click **Remove** (or delete `config/custom_components/evolution_api/` manually).
+3. Restart Home Assistant.
 
-## License
+---
 
-MIT License - see [LICENSE](LICENSE)
+## 🎖️ Credits & Attribution
 
-## Disclaimer
+- Upstream integration by [salihinsaealal/evolution-api-homeassistant](https://github.com/salihinsaealal/evolution-api-homeassistant).
+- Powered by [Evolution API](https://evolution-api.com/).
 
-Not affiliated with WhatsApp or Meta. Use responsibly per WhatsApp's Terms of Service.
+> [!Note]
+> Not affiliated with WhatsApp or Meta. Use responsibly per WhatsApp's Terms of Service.
+
+## 📢 Join us
+
+- [Home Assistant Malaysia](https://www.facebook.com/groups/homeassistantmalaysia)
+
+## 📄 License
+
+This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.

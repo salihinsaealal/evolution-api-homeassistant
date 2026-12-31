@@ -11,7 +11,7 @@ import voluptuous as vol
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
-from homeassistant.core import HomeAssistant, ServiceCall, callback
+from homeassistant.core import HomeAssistant, ServiceCall, SupportsResponse, callback
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
@@ -538,7 +538,11 @@ async def _async_register_services(hass: HomeAssistant) -> None:
         DOMAIN, SERVICE_SEND_POLL, async_send_poll, schema=SERVICE_SEND_POLL_SCHEMA
     )
     hass.services.async_register(
-        DOMAIN, SERVICE_CHECK_NUMBER, async_check_number, schema=SERVICE_CHECK_NUMBER_SCHEMA
+        DOMAIN,
+        SERVICE_CHECK_NUMBER,
+        async_check_number,
+        schema=SERVICE_CHECK_NUMBER_SCHEMA,
+        supports_response=SupportsResponse.OPTIONAL,
     )
     hass.services.async_register(
         DOMAIN, SERVICE_REFRESH_GROUPS, async_refresh_groups
