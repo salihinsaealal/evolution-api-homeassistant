@@ -191,6 +191,12 @@ class EvolutionApiClient:
             return await response.json()
         except aiohttp.ContentTypeError:
             return {"status": response.status, "message": await response.text()}
+        except ValueError as err:
+            # The server accepted the request, so a message may already have
+            # gone out. Trying again could send it twice.
+            raise EvolutionApiError(
+                "Evolution API sent a reply that could not be read."
+            ) from err
 
     # ==================== Instance Methods ====================
 

@@ -38,11 +38,13 @@ async def async_setup_entry(
         for subentry in entry.subentries.values():
             if subentry.subentry_type != SUBENTRY_RECIPIENT:
                 continue
-            entity = RecipientNotifyEntity(entry, subentry)
-            if entity.unique_id in present:
-                present[entity.unique_id].async_update_recipient(subentry)
+            if entity := present.get(_unique_id(entry, subentry)):
+                entity.async_update_recipient(subentry)
             else:
-                async_add_entities([entity], config_subentry_id=subentry.subentry_id)
+                async_add_entities(
+                    [RecipientNotifyEntity(entry, subentry)],
+                    config_subentry_id=subentry.subentry_id,
+                )
 
     async def _async_entry_updated(
         hass: HomeAssistant, entry: EvolutionApiConfigEntry
@@ -56,6 +58,16 @@ async def async_setup_entry(
 
     entry.async_on_unload(entry.add_update_listener(_async_entry_updated))
     _apply_recipients()
+
+
+def _device_identifier(entry: EvolutionApiConfigEntry, subentry: ConfigSubentry) -> str:
+    """Return what identifies the device of a recipient."""
+    return f"{entry.entry_id}_{subentry.subentry_id}"
+
+
+def _unique_id(entry: EvolutionApiConfigEntry, subentry: ConfigSubentry) -> str:
+    """Return the unique ID of the entity of a recipient."""
+    return f"{_device_identifier(entry, subentry)}_notify"
 
 
 def _device_name(subentry: ConfigSubentry) -> str:
@@ -78,10 +90,9 @@ class RecipientNotifyEntity(NotifyEntity):
         # while a message is being sent.
         self._client = entry.runtime_data.client
         self._subentry = subentry
-        device_identifier = f"{entry.entry_id}_{subentry.subentry_id}"
-        self._attr_unique_id = f"{device_identifier}_notify"
+        self._attr_unique_id = _unique_id(entry, subentry)
         self._attr_device_info = DeviceInfo(
-            identifiers={(DOMAIN, device_identifier)},
+            identifiers={(DOMAIN, _device_identifier(entry, subentry))},
             name=_device_name(subentry),
             manufacturer="Evolution API",
             model="WhatsApp Recipient",

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 from types import MappingProxyType
 from unittest.mock import patch
 
@@ -147,6 +148,10 @@ async def test_send(hass, api, family, data, text) -> None:
             "Could not reach the Evolution API server. "
             "Check the server URL and that the server is running.",
         ),
+        (
+            {"text": '{"key": '},
+            "Evolution API sent a reply that could not be read.",
+        ),
     ],
 )
 async def test_failed_send(hass, api, family, answer, message) -> None:
@@ -248,10 +253,12 @@ async def test_other_recipients_are_never_interrupted(
             gone.append(state)
             _send_now()
 
-    async_dispatcher_connect(hass, SIGNAL_CONFIG_ENTRY_CHANGED, _send_now)
-    hass.bus.async_listen("state_changed", _state_changed)
-    hass.bus.async_listen(er.EVENT_ENTITY_REGISTRY_UPDATED, _send_now)
-    hass.bus.async_listen(dr.EVENT_DEVICE_REGISTRY_UPDATED, _send_now)
+    unsubscribe = [
+        async_dispatcher_connect(hass, SIGNAL_CONFIG_ENTRY_CHANGED, _send_now),
+        hass.bus.async_listen("state_changed", _state_changed),
+        hass.bus.async_listen(er.EVENT_ENTITY_REGISTRY_UPDATED, _send_now),
+        hass.bus.async_listen(dr.EVENT_DEVICE_REGISTRY_UPDATED, _send_now),
+    ]
 
     async def _changed() -> None:
         for _ in range(20):
@@ -268,6 +275,9 @@ async def test_other_recipients_are_never_interrupted(
     await _changed()
     hass.config_entries.async_remove_subentry(entry, alice.subentry_id)
     await _changed()
+    # Otherwise they would send while Home Assistant shuts down.
+    for stop_listening in unsubscribe:
+        stop_listening()
 
     # The listeners sent some as well, in the middle of the changes.
     assert len(sends) > 4 * 20
@@ -492,6 +502,38 @@ async def test_send_in_progress_finishes(hass, api, entry, family, change) -> No
         assert hass.states.get(FAMILY).state != "unknown"
 
 
+async def test_delete_during_own_send(hass, api, entry, family, caplog) -> None:
+    """A message being sent finishes although its recipient is deleted."""
+    sending = asyncio.Event()
+    answer = asyncio.Event()
+
+    async def _answer(method, url, data):
+        sending.set()
+        await answer.wait()
+        return AiohttpClientMockResponse(method, url, json={})
+
+    api.respond("post", "https://evo.test/message/", side_effect=_answer)
+    caplog.clear()
+    send = hass.async_create_background_task(_send(hass, FAMILY), "send")
+    async with asyncio.timeout(2):
+        await sending.wait()
+
+    hass.config_entries.async_remove_subentry(entry, family.subentry_id)
+    # Not async_block_till_done(), which would wait for the message.
+    async with asyncio.timeout(2):
+        while hass.states.get(FAMILY):
+            await asyncio.sleep(0.01)
+    assert not send.done()
+    answer.set()
+    await send
+    await hass.async_block_till_done()
+
+    assert _sent(api) == [(SEND_TEXT, _text(FAMILY_JID, "hi"))]
+    assert hass.states.get(FAMILY) is None
+    assert er.async_get(hass).async_get(FAMILY) is None
+    assert not [r for r in caplog.records if r.levelno >= logging.WARNING]
+
+
 @pytest.mark.parametrize("action", ["async_unload", "async_reload", "async_remove"])
 async def test_changes_while_unloading(hass, api, entry, family, action, caplog) -> None:
     """A change made while the entry unloads neither fails nor reloads it."""
@@ -561,3 +603,26 @@ async def test_failed_recipient_does_not_affect_others(hass, api, entry, family)
 
     for entity_id in (FAMILY, ALICE, BOB):
         assert _usable(hass, entity_id)
+
+
+async def test_failed_recipient_during_setup(hass, api, entry, setup_entry) -> None:
+    """A recipient that cannot be added at startup leaves the rest working."""
+    entry.add_to_hass(hass)
+    alice = _add(hass, entry, "Alice", ALICE_NUMBER)
+    _add(hass, entry, "Family Group", FAMILY_JID)
+    _add(hass, entry, "Bob", BOB_NUMBER)
+    register = er.EntityRegistry.async_get_or_create
+
+    def _register(self, domain, platform, unique_id, **kwargs):
+        if alice.subentry_id in unique_id:
+            raise HomeAssistantError("Cannot be added")
+        return register(self, domain, platform, unique_id, **kwargs)
+
+    with patch.object(er.EntityRegistry, "async_get_or_create", _register):
+        await setup_entry(entry)
+
+    assert entry.state is ConfigEntryState.LOADED
+    assert _notify_ids(hass) == {FAMILY, BOB}
+    await _send(hass, FAMILY)
+    await _send(hass, BOB)
+    assert [body["number"] for _, body in _sent(api)] == [FAMILY_JID, BOB_NUMBER]

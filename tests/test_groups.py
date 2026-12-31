@@ -92,8 +92,8 @@ async def test_unexpected_reply_does_not_stop_other_servers(
     api.respond("get", "https://evo2.test/group/", status=500, text="broken")
     caplog.clear()
 
-    # The first server's own error, not the second's EvolutionApiError.
-    with pytest.raises(ValueError):
+    # The first server's own error, not the second's.
+    with pytest.raises(EvolutionApiError, match="could not be read"):
         await _refresh(hass)
 
     assert "Failed to refresh groups for Evolution API (main)" in caplog.text

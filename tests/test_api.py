@@ -18,6 +18,7 @@ from custom_components.evolution_api.api import (
 DOMAIN = "evolution_api"
 MESSAGES = "https://evo.test/message/"
 TEXT = {"target": "60123", "message": "hi"}
+UNREADABLE = "Evolution API sent a reply that could not be read."
 
 
 async def _call(hass, action: str, data: dict) -> None:
@@ -120,6 +121,20 @@ async def test_reaction_key(hass, api, entry, setup_entry, data, key) -> None:
             id="unknown-number",
         ),
         pytest.param(
+            400,
+            _error_body(400, "Bad Request", [{"exists": True}]),
+            EvolutionApiError,
+            "400",
+            id="known-number",
+        ),
+        pytest.param(
+            500,
+            _error_body(500, "Internal Server Error", [{"exists": False}]),
+            EvolutionApiError,
+            "500",
+            id="unknown-number-in-server-fault",
+        ),
+        pytest.param(
             503,
             _error_body(503, "Service Unavailable", "try later"),
             EvolutionApiError,
@@ -139,6 +154,19 @@ async def test_server_error(
         await _call(hass, "send_text", TEXT)
 
     assert type(raised.value) is error
+
+
+async def test_unreadable_reply(hass, api, entry, setup_entry) -> None:
+    """A reply that is not valid JSON is an API error, and is not retried."""
+    await setup_entry(entry)
+    api.respond("post", MESSAGES, text='{"key": ')
+
+    with pytest.raises(EvolutionApiError) as raised:
+        await _call(hass, "send_text", TEXT)
+
+    assert type(raised.value) is EvolutionApiError
+    assert str(raised.value) == UNREADABLE
+    assert len(api.requests) == 1
 
 
 async def test_missing_instance_is_not_named(hass, api, entry, setup_entry) -> None:
