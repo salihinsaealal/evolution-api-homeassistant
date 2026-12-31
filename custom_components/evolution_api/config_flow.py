@@ -30,7 +30,9 @@ from .const import (
     CONF_VERIFY_SSL,
     DEFAULT_VERIFY_SSL,
     DOMAIN,
+    SUBENTRY_RECIPIENT,
 )
+from .subentry_flow import RecipientSubentryFlow
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -142,6 +144,14 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         except aiohttp.ClientError as err:
             _LOGGER.error("Client error connecting to Evolution API: %s", err)
             return "connection_error"
+
+    @classmethod
+    @callback
+    def async_get_supported_subentry_types(
+        cls, config_entry: config_entries.ConfigEntry
+    ) -> dict[str, type[config_entries.ConfigSubentryFlow]]:
+        """Return what can be added to a server."""
+        return {SUBENTRY_RECIPIENT: RecipientSubentryFlow}
 
     @staticmethod
     @callback

@@ -10,6 +10,15 @@ CONF_API_KEY: Final = "api_key"
 CONF_SERVER_URL: Final = "server_url"
 CONF_VERIFY_SSL: Final = "verify_ssl"
 
+# Saved recipients
+SUBENTRY_RECIPIENT: Final = "recipient"
+CONF_TARGET: Final = "target"
+CONF_KIND: Final = "kind"
+CONF_NAME: Final = "name"
+CONF_REFRESH: Final = "refresh"
+KIND_GROUP: Final = "group"
+KIND_PERSON: Final = "person"
+
 # Default configuration
 DEFAULT_VERIFY_SSL: Final = True
 DEFAULT_TIMEOUT: Final = 30
@@ -35,6 +44,7 @@ API_ENDPOINT_SEND_POLL: Final = "/message/sendPoll"
 
 # API endpoints - Chat Controller
 API_ENDPOINT_CHECK_IS_WHATSAPP: Final = "/chat/whatsappNumbers"
+API_ENDPOINT_FIND_CONTACTS: Final = "/chat/findContacts"
 
 # API endpoints - Group Controller
 API_ENDPOINT_FETCH_ALL_GROUPS: Final = "/group/fetchAllGroups"

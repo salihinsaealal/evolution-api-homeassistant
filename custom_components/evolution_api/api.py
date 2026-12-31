@@ -20,6 +20,7 @@ from .const import (
     API_ENDPOINT_SEND_REACTION,
     API_ENDPOINT_SEND_POLL,
     API_ENDPOINT_CHECK_IS_WHATSAPP,
+    API_ENDPOINT_FIND_CONTACTS,
     DEFAULT_TIMEOUT,
     GROUPS_TIMEOUT,
 )
@@ -410,6 +411,13 @@ class EvolutionApiClient:
         _LOGGER.debug("Checking WhatsApp numbers: %s", numbers)
         return await self._request("POST", API_ENDPOINT_CHECK_IS_WHATSAPP, payload)
 
+    async def find_contacts(self) -> list[dict[str, Any]]:
+        """Return every contact the server knows."""
+        result = await self._request("POST", API_ENDPOINT_FIND_CONTACTS, {})
+        if not isinstance(result, list):
+            raise EvolutionApiError("The server did not return a list of contacts")
+        return result
+
     # ==================== Group Methods ====================
 
     async def fetch_all_groups(self, get_participants: bool = False) -> list[dict[str, Any]]:
@@ -425,7 +433,7 @@ class EvolutionApiClient:
                     result = await self._handle_response(response)
                     # API returns a list directly
                     if isinstance(result, list):
-                        return result
+                        return [group for group in result if isinstance(group, dict)]
                     return []
         except (asyncio.TimeoutError, aiohttp.ClientError) as err:
             error = EvolutionApiConnectionError.from_error(err)

@@ -49,6 +49,70 @@
       "instance_not_found": "Instance not found. Check the instance ID and the server URL."
     }
   },
+  "config_subentries": {
+    "recipient": {
+      "entry_type": "Recipient",
+      "initiate_flow": {
+        "user": "Add recipient",
+        "reconfigure": "Edit recipient"
+      },
+      "step": {
+        "user": {
+          "title": "Add recipient",
+          "description": "Who do you want to send messages to?",
+          "menu_options": {
+            "group": "Group",
+            "person": "Person"
+          }
+        },
+        "load": {
+          "title": "Loading the list"
+        },
+        "group": {
+          "title": "Group",
+          "description": "Choose a group from the list, or type its ID.",
+          "data": {
+            "target": "Group",
+            "name": "Name",
+            "refresh": "Refresh list"
+          },
+          "data_description": {
+            "target": "A group ID looks like 120363000000000000@g.us.",
+            "name": "Leave blank to use the name from the list. Required if you type a value.",
+            "refresh": "Tick and submit to get the groups from WhatsApp again. The form then opens again."
+          }
+        },
+        "person": {
+          "title": "Person",
+          "description": "Choose a contact from the list, or type a phone number.",
+          "data": {
+            "target": "Person",
+            "name": "Name"
+          },
+          "data_description": {
+            "target": "Include the country code, for example 60123456789.",
+            "name": "Leave blank to use the name from the list. Required if you type a value."
+          }
+        }
+      },
+      "progress": {
+        "load_list": "Loading the list from the server. This can take up to two minutes."
+      },
+      "error": {
+        "list_not_loaded": "The list could not be loaded. You can still type a value.",
+        "target_required": "Choose or type a recipient.",
+        "invalid_group": "This is not a group ID. Choose a group from the list, or type its ID.",
+        "invalid_number": "This is not a phone number. Use 7 to 15 digits, including the country code.",
+        "name_required": "Enter a name.",
+        "not_on_whatsapp": "This number is not on WhatsApp. Check that it has the country code.",
+        "already_configured": "This recipient is already added."
+      },
+      "abort": {
+        "already_configured": "This recipient is already added.",
+        "reconfigure_successful": "Recipient updated."
+      }
+    }
+  },
   "entity": {
     "sensor": {
       "connection_status": {
