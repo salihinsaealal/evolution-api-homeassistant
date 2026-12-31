@@ -125,7 +125,7 @@ Details of some fields:
 
 - **A web address.** The Evolution API server downloads it, so the link must work from there and open without signing in.
 - **A path on the Home Assistant machine**, such as `/config/www/snapshot.jpg`. Home Assistant reads the file and sends it along.
-- **A media source**, for local media or text-to-speech:
+- **A media source**, for local media, or text-to-speech for audio:
   - `media-source://media_source/local/chime.mp3` is the file `chime.mp3` in the **My media** folder.
   - `media-source://tts/tts.piper?message=Dinner` speaks "Dinner" with the entity `tts.piper`.
 
@@ -241,6 +241,8 @@ sequence:
 
 The response contains `message_id` and `chat_id`. Either is empty (`null`) if the server did not return it. To remove a reaction, send it again with `reaction: ""`.
 
+Some Brazilian, Mexican and Argentine numbers exist in two forms, with and without an extra digit. The server may then refuse the reaction although the message arrived. In that case, replace the `recipient` line of the reaction with `target: "{{ sent.chat_id }}"`. Like every `target`, this goes through the first server, so it only works if the message was sent through that server too.
+
 `check_number` asks the first server about a phone number and returns the answer. In this example, `check.results[0].exists` tells whether it is on WhatsApp:
 
 ```yaml
@@ -295,7 +297,7 @@ Each recipient adds one notify entity, such as `notify.whatsapp_family_group`.
 
 ### Home Assistant shows a warning
 
-A warning appears under **Settings > System > Repairs** when three checks in a row fail, which takes about three minutes. It goes away by itself once the problem is solved.
+A warning appears under **Settings > System > Repairs** when three checks in a row fail, which takes about three minutes. It goes away by itself once the problem is solved. These warnings, and the prompt for a new API key, rely on the Connection Status sensor: if you disable it, the connection is no longer checked regularly.
 
 - **WhatsApp is disconnected:** scan the QR code again in the Evolution API manager.
 - **The server is not responding:** check that the server is running and activated, and that the server URL and instance ID are correct.
@@ -303,6 +305,8 @@ A warning appears under **Settings > System > Repairs** when three checks in a r
 ### Home Assistant asks for a new API key
 
 The server rejected the key. Enter the new one under **Settings > Devices & services**. Everything else is kept, including your recipients.
+
+The prompt can also appear although the key is right, for example after the server's database was down. Entering the same key again clears it.
 
 ### The server has a new address
 
