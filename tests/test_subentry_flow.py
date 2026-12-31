@@ -279,7 +279,7 @@ async def test_person_list(hass, server, entry, setup_entry) -> None:
 @pytest.mark.parametrize(
     ("kind", "typed", "target"),
     [
-        ("group", "120363418454200327", "120363418454200327@g.us"),
+        ("group", "120363000000000000", "120363000000000000@g.us"),
         ("person", "+60 13-333 3333", TYPED),
     ],
 )
@@ -307,7 +307,7 @@ async def test_typing_works_without_list(
 @pytest.mark.parametrize(
     ("kind", "user_input", "errors"),
     [
-        ("group", {"target": "120363418454200327"}, {"name": "name_required"}),
+        ("group", {"target": "120363000000000000"}, {"name": "name_required"}),
         ("person", {"target": TYPED, "name": " "}, {"name": "name_required"}),
         ("group", {"name": "Name"}, {"target": "target_required"}),
         ("person", {"target": " ", "name": "Name"}, {"target": "target_required"}),
