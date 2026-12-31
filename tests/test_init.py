@@ -100,6 +100,51 @@ async def test_target_skips_unloaded_first_entry(
     ]
 
 
+async def test_sends_while_first_poll_is_unanswered(hass, api, starting_entry) -> None:
+    """A slow status reply during startup does not hold back messages."""
+    assert starting_entry.state is ConfigEntryState.SETUP_IN_PROGRESS
+
+    await _send_text(hass)
+
+    assert [request[1] for request in api.requests] == [
+        "https://evo.test/message/sendText/main"
+    ]
+
+
+async def test_failed_setup_does_not_leave_old_server_in_use(
+    hass, api, entry, setup_entry
+) -> None:
+    """What a failed setup leaves behind is not used by the next attempt."""
+    entry.add_to_hass(hass)
+    with patch.object(
+        hass.config_entries, "async_forward_entry_setups", side_effect=RuntimeError
+    ):
+        assert not await hass.config_entries.async_setup(entry.entry_id)
+    hass.config_entries.async_update_entry(
+        entry, data={**entry.data, "server_url": "https://evo2.test"}
+    )
+    loading = asyncio.Event()
+    proceed = asyncio.Event()
+
+    async def _load(self):
+        loading.set()
+        await proceed.wait()
+
+    with patch("homeassistant.helpers.storage.Store.async_load", _load):
+        setup = hass.async_create_task(hass.config_entries.async_reload(entry.entry_id))
+        await loading.wait()
+        api.clear()
+        with pytest.raises(ServiceValidationError, match="No Evolution API server"):
+            await _send_text(hass)
+        proceed.set()
+        assert await setup
+    await hass.async_block_till_done()
+
+    assert "https://evo.test/message/sendText/main" not in [
+        request[1] for request in api.requests
+    ]
+
+
 async def test_loads_when_server_unreachable(hass, api, entry, setup_entry) -> None:
     """An unreachable server does not stop setup, and recovers by itself."""
     api.respond("get", "https://evo.test/", exc=aiohttp.ClientConnectionError())

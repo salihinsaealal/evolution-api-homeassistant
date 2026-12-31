@@ -4,11 +4,12 @@ from __future__ import annotations
 import logging
 from typing import Any
 
+from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
-from .const import DOMAIN
+from .const import CONF_INSTANCE_ID, CONF_SERVER_URL, DOMAIN
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -16,14 +17,24 @@ STORAGE_VERSION = 1
 STORAGE_KEY = f"{DOMAIN}_data"
 
 
+def _source(entry: ConfigEntry) -> dict[str, str]:
+    """Return which server and instance the entry points at."""
+    return {
+        CONF_SERVER_URL: entry.data[CONF_SERVER_URL].rstrip("/"),
+        CONF_INSTANCE_ID: entry.data[CONF_INSTANCE_ID],
+    }
+
+
 class EvolutionApiStorage:
     """Handle persistent storage for Evolution API data."""
 
-    def __init__(self, hass: HomeAssistant, entry_id: str) -> None:
+    def __init__(self, hass: HomeAssistant, entry: ConfigEntry) -> None:
         """Initialize storage."""
         self.hass = hass
-        self.entry_id = entry_id
-        self._store = Store(hass, STORAGE_VERSION, f"{STORAGE_KEY}_{entry_id}")
+        self._entry = entry
+        # Where the client of this setup fetches from.
+        self._source = _source(entry)
+        self._store = Store(hass, STORAGE_VERSION, f"{STORAGE_KEY}_{entry.entry_id}")
         self._data: dict[str, Any] = {}
         self._loaded = False
 
@@ -64,7 +75,7 @@ class EvolutionApiStorage:
         self._data["groups"] = groups
         self._data["groups_count"] = len(groups)
         self._data["groups_last_updated"] = dt_util.now().isoformat()
-        self._data["groups_owned"] = True
+        self._data["groups_source"] = self._source
         await self.async_save()
         _LOGGER.info("Saved %d groups to storage", len(groups))
 
@@ -78,12 +89,12 @@ class EvolutionApiStorage:
 
     @property
     def groups_owned(self) -> bool:
-        """Return whether the stored groups came from this entry's own server.
+        """Return whether the stored groups are those of the current settings.
 
         Up to 1.2.3 the first server's groups were saved for every entry, so
-        a list without this mark may belong to another server.
+        a list without a source may belong to another server.
         """
-        return self._data.get("groups_owned", False)
+        return self._data.get("groups_source") == _source(self._entry)
 
     def get_groups(self) -> list[dict[str, Any]]:
         """Get stored groups."""

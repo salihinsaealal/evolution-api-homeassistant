@@ -6,8 +6,8 @@ from dataclasses import dataclass
 from datetime import timedelta
 from typing import Any
 
-from homeassistant.config_entries import ConfigEntry
-from homeassistant.core import HomeAssistant
+from homeassistant.config_entries import ConfigEntry, ConfigEntryState
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
 from .api import EvolutionApiClient, EvolutionApiError
@@ -32,6 +32,22 @@ class EvolutionApiData:
 
 
 type EvolutionApiConfigEntry = ConfigEntry[EvolutionApiData]
+
+
+@callback
+def is_ready(entry: EvolutionApiConfigEntry) -> bool:
+    """Return whether requests can be sent through the entry.
+
+    That is the case once it is loaded, and already during its first poll.
+    """
+    if entry.state is ConfigEntryState.LOADED:
+        return True
+    if entry.state is not ConfigEntryState.SETUP_IN_PROGRESS:
+        return False
+    # Home Assistant clears runtime_data on unload, but not after a failed
+    # setup. What that left behind may be for settings that changed since.
+    data: EvolutionApiData | None = getattr(entry, "runtime_data", None)
+    return data is not None and data.loaded_data == dict(entry.data)
 
 
 class EvolutionApiCoordinator(DataUpdateCoordinator[dict[str, Any]]):

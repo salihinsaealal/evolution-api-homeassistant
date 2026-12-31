@@ -48,14 +48,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: EvolutionApiConfigEntry)
         verify_ssl=entry.data.get(CONF_VERIFY_SSL, DEFAULT_VERIFY_SSL),
     )
 
-    storage = EvolutionApiStorage(hass, entry.entry_id)
+    storage = EvolutionApiStorage(hass, entry)
     await storage.async_load()
 
     coordinator = EvolutionApiCoordinator(hass, entry, client)
-    # Not async_config_entry_first_refresh(): an unreachable server must not
-    # fail setup, so that actions work as soon as it is back.
-    await coordinator.async_refresh()
-
     entry.runtime_data = EvolutionApiData(
         client=client,
         storage=storage,
@@ -63,6 +59,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: EvolutionApiConfigEntry)
         groups=storage.get_groups(),
         loaded_data=dict(entry.data),
     )
+
+    # Actions already work during this poll, because runtime_data is set.
+    # Not async_config_entry_first_refresh(): an unreachable server must not
+    # fail setup, so that actions work as soon as it is back.
+    await coordinator.async_refresh()
 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
 

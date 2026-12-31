@@ -55,7 +55,7 @@ async def test_refresh_groups_per_server(
         stored = hass_storage[f"{DOMAIN}_data_{config_entry.entry_id}"]["data"]
         assert stored["groups"] == groups
         assert stored["groups_count"] == len(groups)
-        assert stored["groups_owned"] is True
+        assert config_entry.runtime_data.storage.groups_owned is True
 
     api.respond("get", "https://evo.test/group/", status=500, text="broken")
     api.respond("get", "https://evo2.test/group/", json=[CLUB, WORK])
@@ -157,3 +157,48 @@ async def test_groups_of_replaced_server_are_not_stored(
 
     assert hass.states.get(GROUPS).state == "0"
     assert events == []
+
+
+async def test_groups_refreshed_during_startup_are_shown(
+    hass, api, starting_entry
+) -> None:
+    """A refresh before the first status reply is stored."""
+    api.respond("get", "https://evo.test/group/", json=[FAMILY])
+
+    await hass.services.async_call(DOMAIN, "refresh_groups", {}, blocking=True)
+
+    assert starting_entry.runtime_data.storage.get_groups() == [FAMILY]
+    assert starting_entry.runtime_data.groups == [FAMILY]
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        pytest.param({"instance_id": "other"}, id="instance"),
+        pytest.param({"server_url": "https://evo2.test"}, id="server"),
+    ],
+)
+async def test_groups_are_not_owned_after_settings_change(
+    hass, api, entry, setup_entry, change
+) -> None:
+    """A list from the previous server or instance is shown but not owned."""
+    await setup_entry(entry)
+    for server in ("https://evo.test", "https://evo2.test"):
+        api.respond("get", f"{server}/group/", json=[FAMILY])
+    await _refresh(hass)
+    assert entry.runtime_data.storage.groups_owned is True
+
+    # Another API key still reaches the same instance.
+    hass.config_entries.async_update_entry(
+        entry, data={**entry.data, "api_key": "key-3"}
+    )
+    await hass.async_block_till_done()
+    assert entry.runtime_data.storage.groups_owned is True
+
+    hass.config_entries.async_update_entry(entry, data={**entry.data, **change})
+    await hass.async_block_till_done()
+    assert entry.runtime_data.storage.groups_owned is False
+    assert hass.states.get(GROUPS).state == "1"
+
+    await _refresh(hass)
+    assert entry.runtime_data.storage.groups_owned is True

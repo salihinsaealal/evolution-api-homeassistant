@@ -78,14 +78,16 @@ class EvolutionApiGroupsSensor(EvolutionApiEntity, SensorEntity):
         """Initialize the sensor."""
         super().__init__(entry)
         self._attr_unique_id = f"{entry.entry_id}_groups_count"
-        self._groups = entry.runtime_data.groups
+        self._groups: list[dict[str, Any]] = []
         self._last_updated: str | None = None
-        if self._groups:
-            self._last_updated = entry.runtime_data.storage.get_groups_last_updated()
 
     async def async_added_to_hass(self) -> None:
-        """Listen for refreshed groups."""
+        """Show the stored groups and listen for refreshed ones."""
         await super().async_added_to_hass()
+        data = self._entry.runtime_data
+        if data.groups:
+            self._groups = data.groups
+            self._last_updated = data.storage.get_groups_last_updated()
         self.async_on_remove(
             self.hass.bus.async_listen(
                 EVENT_GROUPS_UPDATED, self._handle_groups_updated

@@ -4,11 +4,10 @@ from __future__ import annotations
 import logging
 from typing import Any
 
-from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
 
 from .const import EVENT_GROUPS_UPDATED
-from .coordinator import EvolutionApiConfigEntry
+from .coordinator import EvolutionApiConfigEntry, is_ready
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -23,7 +22,7 @@ async def async_refresh_groups(
     # Fetching can take minutes. The entry may have been unloaded, or pointed
     # at another server, in the meantime.
     if (
-        entry.state is not ConfigEntryState.LOADED
+        not is_ready(entry)
         or entry.runtime_data.loaded_data != fetched_with.loaded_data
     ):
         _LOGGER.debug("Not storing groups: the entry changed during the refresh")

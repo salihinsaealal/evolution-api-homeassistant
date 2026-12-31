@@ -1,7 +1,9 @@
 """Shared fixtures for the Evolution API tests."""
 from __future__ import annotations
 
+import asyncio
 import re
+from collections.abc import AsyncIterator
 from typing import Any
 
 import pytest
@@ -10,6 +12,9 @@ import pytest
 # first makes Home Assistant load the integration from this repository.
 import custom_components  # noqa: F401
 from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant_custom_component.test_util.aiohttp import (
+    AiohttpClientMockResponse,
+)
 
 SERVERS = ("https://evo.test", "https://evo2.test")
 
@@ -99,3 +104,29 @@ def setup_entry(hass, api):
         return config_entry
 
     return _setup
+
+
+@pytest.fixture
+async def starting_entry(hass, api, entry) -> AsyncIterator[MockConfigEntry]:
+    """Return the first entry while its first poll is still unanswered."""
+    polling = asyncio.Event()
+    answer = asyncio.Event()
+
+    async def _poll(method, url, data):
+        polling.set()
+        await answer.wait()
+        return AiohttpClientMockResponse(
+            method, url, json={"instance": {"state": "open"}}
+        )
+
+    api.respond("get", "https://evo.test/instance/", side_effect=_poll)
+    entry.add_to_hass(hass)
+    setup = hass.async_create_task(hass.config_entries.async_setup(entry.entry_id))
+    await polling.wait()
+    api.clear()
+
+    yield entry
+
+    answer.set()
+    assert await setup
+    await hass.async_block_till_done()

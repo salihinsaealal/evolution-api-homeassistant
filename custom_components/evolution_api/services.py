@@ -9,7 +9,6 @@ from typing import Any
 
 import voluptuous as vol
 
-from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant, ServiceCall, callback
 from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import config_validation as cv
@@ -54,7 +53,7 @@ from .const import (
     SERVICE_SEND_STICKER,
     SERVICE_SEND_TEXT,
 )
-from .coordinator import EvolutionApiConfigEntry
+from .coordinator import EvolutionApiConfigEntry, is_ready
 from .groups import async_refresh_groups
 from .media import get_media_content
 
@@ -151,16 +150,16 @@ SERVICE_CHECK_NUMBER_SCHEMA = vol.Schema(
 )
 
 
-def _loaded_entries(hass: HomeAssistant) -> list[EvolutionApiConfigEntry]:
-    """Return the loaded entries in the order they were added."""
+def _ready_entries(hass: HomeAssistant) -> list[EvolutionApiConfigEntry]:
+    """Return the entries that can send, in the order they were added."""
     return [
         entry
         for entry in hass.config_entries.async_entries(DOMAIN)
-        if entry.state is ConfigEntryState.LOADED
+        if is_ready(entry)
     ]
 
 
-def _no_loaded_entry() -> ServiceValidationError:
+def _no_ready_entry() -> ServiceValidationError:
     return ServiceValidationError(
         translation_domain=DOMAIN, translation_key="no_loaded_entry"
     )
@@ -168,10 +167,10 @@ def _no_loaded_entry() -> ServiceValidationError:
 
 @callback
 def get_default_entry(hass: HomeAssistant) -> EvolutionApiConfigEntry:
-    """Return the first loaded entry, which actions send through."""
-    if entries := _loaded_entries(hass):
+    """Return the first entry that can send, which actions send through."""
+    if entries := _ready_entries(hass):
         return entries[0]
-    raise _no_loaded_entry()
+    raise _no_ready_entry()
 
 
 @contextmanager
@@ -314,13 +313,13 @@ async def _async_check_number(call: ServiceCall) -> dict[str, Any]:
 
 
 async def _async_refresh_groups(call: ServiceCall) -> None:
-    """Refresh the groups of every loaded server.
+    """Refresh the groups of every server.
 
     A failing server is logged. The action fails only when all of them do.
     """
-    entries = _loaded_entries(call.hass)
+    entries = _ready_entries(call.hass)
     if not entries:
-        raise _no_loaded_entry()
+        raise _no_ready_entry()
 
     results = await asyncio.gather(
         *(async_refresh_groups(call.hass, entry) for entry in entries),
