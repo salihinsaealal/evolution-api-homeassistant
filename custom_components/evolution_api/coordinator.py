@@ -60,17 +60,6 @@ def is_ready(entry: EvolutionApiConfigEntry) -> bool:
     return data is not None and data.loaded_data == dict(entry.data)
 
 
-@callback
-def async_key_rejected(
-    hass: HomeAssistant, entry: EvolutionApiConfigEntry, used_data: dict[str, Any]
-) -> None:
-    """Ask for a new API key after the one in used_data was rejected."""
-    # The answer may arrive after the entry was removed or got a new key.
-    if is_ready(entry) and dict(entry.data) == used_data:
-        # This does nothing while the user is already being asked.
-        entry.async_start_reauth(hass)
-
-
 class EvolutionApiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     """Poll the connection state of one instance."""
 
@@ -91,23 +80,59 @@ class EvolutionApiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             update_interval=SCAN_INTERVAL,
         )
         self.client = client
+        client.on_unauthorized = self._async_check_key
         self._bad_polls = 0
+
+    @property
+    def _is_current(self) -> bool:
+        """Return whether the settings polled with are still in use.
+
+        Answers can arrive after the entry was changed, unloaded or removed.
+        """
+        entry = self.config_entry
+        return (
+            is_ready(entry)
+            and entry.runtime_data.coordinator is self
+            and entry.runtime_data.loaded_data == dict(entry.data)
+        )
+
+    @callback
+    def _async_check_key(self) -> None:
+        """Poll soon, because another request was answered with a 401.
+
+        That does not prove that the key is wrong: the server also passes on
+        the 401 of a host it fetches a file from. Only a poll can tell.
+        """
+        if self._is_current:
+            self.config_entry.async_create_task(
+                self.hass, self.async_request_refresh(), "evolution_api key check"
+            )
 
     async def _async_update_data(self) -> dict[str, Any]:
         """Fetch the connection state."""
         try:
-            connection_state = await self.client.get_connection_state()
+            instance = await self.client.get_connection_state()
+        except EvolutionApiAuthError as err:
+            # The prompt for a new key takes the place of a warning. Raising
+            # ConfigEntryAuthFailed instead would end polling for good.
+            self._async_update_warning(None)
+            if self._is_current:
+                # This does nothing while the user is already being asked.
+                self.config_entry.async_start_reauth(self.hass)
+            raise UpdateFailed(f"Error communicating with API: {err}") from err
         except EvolutionApiError as err:
-            # A rejected key has its own prompt, which the client started. Not
-            # ConfigEntryAuthFailed: that would end polling for good.
-            rejected = isinstance(err, EvolutionApiAuthError)
-            self._async_update_warning(None if rejected else ISSUE_UNREACHABLE)
+            self._async_update_warning(ISSUE_UNREACHABLE)
             raise UpdateFailed(f"Error communicating with API: {err}") from err
 
-        instance = connection_state.get("instance", {})
-        state = instance.get("state", "unknown")
-        is_open = str(state).lower() == "open"
-        self._async_update_warning(None if is_open else ISSUE_DISCONNECTED)
+        state = instance.get("state")
+        if not isinstance(state, str):
+            # Something answered, but it did not say anything about WhatsApp.
+            state = "unknown"
+            self._async_update_warning(ISSUE_UNREACHABLE)
+        elif state.lower() == "open":
+            self._async_update_warning(None)
+        else:
+            self._async_update_warning(ISSUE_DISCONNECTED)
         return {"state": state, "instance": instance}
 
     @callback

@@ -19,8 +19,20 @@ DOMAIN = "evolution_api"
 
 OPEN = {"json": {"instance": {"state": "open"}}}
 CLOSED = {"json": {"instance": {"state": "close"}}}
+CONNECTION = "sensor.evolution_api_main_connection_status"
 UNREACHABLE = {"exc": aiohttp.ClientConnectionError()}
 REJECTED = {"status": 401}
+
+
+class _HtmlResponse(AiohttpClientMockResponse):
+    """A page, such as the login page of a proxy."""
+
+    async def json(self, *args, **kwargs):
+        raise aiohttp.ContentTypeError(None, ())
+
+
+async def _html(method, url, data):
+    return _HtmlResponse(method, url, text="<html>Log in</html>")
 
 
 def _issues(hass) -> set[str]:
@@ -79,6 +91,33 @@ async def test_third_bad_poll_warns(
 
     await poll(answer, answer)
     assert _issues(hass) == set()
+
+
+@pytest.mark.parametrize(
+    ("answer", "sensor"),
+    [
+        # What the sensor shows for these is the same as in 1.2.3.
+        pytest.param({"side_effect": _html}, "unknown", id="login-page"),
+        pytest.param({"json": {}}, "unknown", id="no-instance"),
+        pytest.param({"json": {"instance": {}}}, "unknown", id="no-state"),
+        pytest.param({"json": {"instance": {"state": None}}}, "unknown", id="null-state"),
+        pytest.param({"json": []}, "unavailable", id="list"),
+        pytest.param({"json": {"instance": None}}, "unavailable", id="null-instance"),
+    ],
+)
+async def test_reply_without_state(
+    hass, entry, setup_entry, poll, caplog, answer, sensor
+) -> None:
+    """A reply without a state does not mean that WhatsApp is disconnected."""
+    await setup_entry(entry)
+
+    await poll(answer, answer)
+    assert _issues(hass) == set()
+    await poll(answer)
+
+    assert _issues(hass) == {f"unreachable_{entry.entry_id}"}
+    assert hass.states.get(CONNECTION).state == sensor
+    assert "AttributeError" not in caplog.text
 
 
 async def test_short_interruptions_stay_quiet(hass, entry, setup_entry, poll) -> None:

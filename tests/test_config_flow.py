@@ -59,6 +59,9 @@ FAILURES = [
         "license_required",
         id="no-license",
     ),
+    pytest.param({"json": {}}, "cannot_connect", id="no-state"),
+    pytest.param({"json": []}, "cannot_connect", id="list"),
+    pytest.param({"json": {"instance": None}}, "cannot_connect", id="null-instance"),
 ]
 
 
@@ -96,7 +99,7 @@ async def test_options_form_unexpected_answer(hass, api, entry, setup_entry) -> 
     """The Configure screen has no text of its own for an unexpected answer."""
     await setup_entry(entry)
     form = await hass.config_entries.options.async_init(entry.entry_id)
-    api.respond("get", "https://evo.test/instance/", json=[])
+    api.respond("get", "https://evo.test/instance/", exc=RuntimeError())
 
     result = await hass.config_entries.options.async_configure(
         form["flow_id"], USER_INPUT

@@ -1,8 +1,6 @@
 """The Evolution API integration."""
 from __future__ import annotations
 
-from functools import partial
-
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant
@@ -24,7 +22,6 @@ from .coordinator import (
     EvolutionApiConfigEntry,
     EvolutionApiCoordinator,
     EvolutionApiData,
-    async_key_rejected,
 )
 from .entity import instance_device_info
 from .media import get_media_content
@@ -61,7 +58,6 @@ async def async_setup_entry(hass: HomeAssistant, entry: EvolutionApiConfigEntry)
         instance_id=loaded_data[CONF_INSTANCE_ID],
         api_key=loaded_data[CONF_API_KEY],
         verify_ssl=loaded_data.get(CONF_VERIFY_SSL, DEFAULT_VERIFY_SSL),
-        on_key_rejected=partial(async_key_rejected, hass, entry, loaded_data),
     )
 
     storage = EvolutionApiStorage(hass, entry)

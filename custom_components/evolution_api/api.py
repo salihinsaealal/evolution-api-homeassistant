@@ -85,6 +85,13 @@ class EvolutionApiLicenseError(EvolutionApiError):
 def _response_error(status: int, text: str) -> EvolutionApiError:
     """Return the error for a response the server marked as failed."""
     if status == 401:
+        # The server passes on the failure when the host of a file sent by URL
+        # asks for a login. This is the text of its HTTP library, axios.
+        if "Request failed with status code 401" in text:
+            return EvolutionApiError(
+                "The server could not fetch the file, because access to it was "
+                "refused. Use a link that opens without signing in."
+            )
         return EvolutionApiAuthError(
             "The server rejected the API key. "
             "Check it in the integration settings."
@@ -120,19 +127,17 @@ class EvolutionApiClient:
         instance_id: str,
         api_key: str,
         verify_ssl: bool = True,
-        on_key_rejected: Callable[[], None] | None = None,
     ) -> None:
-        """Initialize the API client.
-
-        on_key_rejected is called when the server rejects the API key for
-        instance_id itself. For another instance the key may just not be valid.
-        """
+        """Initialize the API client."""
         self._session = session
         self._server_url = server_url.rstrip("/")
         self._instance_id = instance_id
         self._api_key = api_key
         self._verify_ssl = verify_ssl
-        self._on_key_rejected = on_key_rejected
+        # Called when a request through the instance itself is answered with a
+        # 401, unless it was for the connection state, whose caller sees that.
+        # For another instance the key may just not be valid.
+        self.on_unauthorized: Callable[[], None] | None = None
 
     @property
     def headers(self) -> dict[str, str]:
@@ -152,7 +157,10 @@ class EvolutionApiClient:
     ) -> dict[str, Any]:
         """Make a request to the Evolution API."""
         target_instance = instance_id if instance_id else self._instance_id
-        own_instance = target_instance == self._instance_id
+        report_401 = (
+            target_instance == self._instance_id
+            and endpoint != API_ENDPOINT_CONNECTION_STATE
+        )
 
         if include_instance:
             url = f"{self._server_url}{endpoint}/{target_instance}"
@@ -165,22 +173,22 @@ class EvolutionApiClient:
                     async with self._session.get(
                         url, headers=self.headers, ssl=self._verify_ssl
                     ) as response:
-                        return await self._handle_response(response, own_instance)
+                        return await self._handle_response(response, report_401)
                 elif method.upper() == "POST":
                     async with self._session.post(
                         url, headers=self.headers, json=data, ssl=self._verify_ssl
                     ) as response:
-                        return await self._handle_response(response, own_instance)
+                        return await self._handle_response(response, report_401)
                 elif method.upper() == "PUT":
                     async with self._session.put(
                         url, headers=self.headers, json=data, ssl=self._verify_ssl
                     ) as response:
-                        return await self._handle_response(response, own_instance)
+                        return await self._handle_response(response, report_401)
                 elif method.upper() == "DELETE":
                     async with self._session.delete(
                         url, headers=self.headers, ssl=self._verify_ssl
                     ) as response:
-                        return await self._handle_response(response, own_instance)
+                        return await self._handle_response(response, report_401)
                 else:
                     raise ValueError(f"Unsupported HTTP method: {method}")
         except (asyncio.TimeoutError, aiohttp.ClientError) as err:
@@ -189,17 +197,13 @@ class EvolutionApiClient:
             raise error from err
 
     async def _handle_response(
-        self, response: aiohttp.ClientResponse, own_instance: bool = True
+        self, response: aiohttp.ClientResponse, report_401: bool = True
     ) -> dict[str, Any]:
         """Handle the API response."""
         if response.status >= 400:
             error = _response_error(response.status, await response.text())
-            if (
-                own_instance
-                and self._on_key_rejected is not None
-                and isinstance(error, EvolutionApiAuthError)
-            ):
-                self._on_key_rejected()
+            if response.status == 401 and report_401 and self.on_unauthorized:
+                self.on_unauthorized()
             raise error
 
         try:
@@ -216,8 +220,16 @@ class EvolutionApiClient:
     # ==================== Instance Methods ====================
 
     async def get_connection_state(self) -> dict[str, Any]:
-        """Get the connection state of the instance."""
-        return await self._request("GET", API_ENDPOINT_CONNECTION_STATE)
+        """Return what the server says about the instance.
+
+        The "state" in it can be missing, for example when a proxy answered
+        with a page of its own.
+        """
+        result = await self._request("GET", API_ENDPOINT_CONNECTION_STATE)
+        instance = result.get("instance", {}) if isinstance(result, dict) else None
+        if not isinstance(instance, dict):
+            raise EvolutionApiError("The server did not return a connection state.")
+        return instance
 
     async def check_connection(self) -> bool:
         """Check if the instance is connected.
@@ -225,8 +237,9 @@ class EvolutionApiClient:
         API errors are raised so callers can tell them apart from a
         reachable server whose instance is not connected to WhatsApp.
         """
-        result = await self.get_connection_state()
-        state = result.get("instance", {}).get("state", "")
+        state = (await self.get_connection_state()).get("state")
+        if not isinstance(state, str):
+            raise EvolutionApiError("The server did not return a connection state.")
         return state.upper() == "OPEN"
 
     # ==================== Message Methods ====================
@@ -467,8 +480,7 @@ class EvolutionApiClient:
     async def get_instance_info(self) -> dict[str, Any]:
         """Get comprehensive instance information."""
         try:
-            connection_state = await self.get_connection_state()
-            instance_data = connection_state.get("instance", {})
+            instance_data = await self.get_connection_state()
 
             return {
                 "state": instance_data.get("state", "unknown"),

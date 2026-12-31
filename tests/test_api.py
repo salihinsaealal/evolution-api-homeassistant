@@ -82,6 +82,15 @@ async def test_reaction_key(hass, api, entry, setup_entry, data, key) -> None:
             id="bad-key",
         ),
         pytest.param(
+            401,
+            _error_body(
+                401, "Internal Server Error", "Request failed with status code 401"
+            ),
+            EvolutionApiError,
+            "could not fetch the file",
+            id="file-host-refused",
+        ),
+        pytest.param(
             404,
             _error_body(404, "Not Found", ['The "main" instance does not exist']),
             EvolutionApiInstanceNotFoundError,
