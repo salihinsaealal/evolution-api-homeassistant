@@ -1,0 +1,159 @@
+"""Tests for fetching and storing the groups list."""
+from __future__ import annotations
+
+import pytest
+from custom_components.evolution_api.api import EvolutionApiError
+from pytest_homeassistant_custom_component.test_util.aiohttp import (
+    AiohttpClientMockResponse,
+)
+
+DOMAIN = "evolution_api"
+GROUPS = "sensor.evolution_api_main_groups"
+GROUPS_TWO = "sensor.evolution_api_second_groups"
+FAMILY = {"id": "111@g.us", "subject": "Family", "size": 4}
+WORK = {"id": "222@g.us", "subject": "Work", "size": 9}
+CLUB = {"id": "333@g.us", "subject": "Club", "size": 7}
+
+
+def _listed(hass, entity_id: str) -> list[str]:
+    return [group["name"] for group in hass.states.get(entity_id).attributes["groups"]]
+
+
+async def _refresh(hass) -> None:
+    await hass.services.async_call(DOMAIN, "refresh_groups", {}, blocking=True)
+    await hass.async_block_till_done()
+
+
+@pytest.fixture
+def events(hass) -> list[dict]:
+    """Collect the data of every groups event."""
+    collected = []
+    hass.bus.async_listen(
+        f"{DOMAIN}_groups_updated", lambda event: collected.append(event.data)
+    )
+    return collected
+
+
+async def test_refresh_groups_per_server(
+    hass, api, entry, entry_two, setup_entry, hass_storage, events, caplog
+) -> None:
+    """Each server keeps its own list, and one failing does not stop the other."""
+    await setup_entry(entry)
+    await setup_entry(entry_two)
+    api.respond("get", "https://evo.test/group/", json=[FAMILY, WORK])
+    api.respond("get", "https://evo2.test/group/", json=[CLUB])
+
+    await _refresh(hass)
+
+    assert _listed(hass, GROUPS) == ["Family", "Work"]
+    assert _listed(hass, GROUPS_TWO) == ["Club"]
+    assert sorted(events, key=lambda data: data["count"]) == [
+        {"entry_id": entry_two.entry_id, "count": 1},
+        {"entry_id": entry.entry_id, "count": 2},
+    ]
+    for config_entry, groups in ((entry, [FAMILY, WORK]), (entry_two, [CLUB])):
+        stored = hass_storage[f"{DOMAIN}_data_{config_entry.entry_id}"]["data"]
+        assert stored["groups"] == groups
+        assert stored["groups_count"] == len(groups)
+        assert stored["groups_owned"] is True
+
+    api.respond("get", "https://evo.test/group/", status=500, text="broken")
+    api.respond("get", "https://evo2.test/group/", json=[CLUB, WORK])
+    caplog.clear()
+
+    await _refresh(hass)
+
+    assert _listed(hass, GROUPS) == ["Family", "Work"]
+    assert _listed(hass, GROUPS_TWO) == ["Club", "Work"]
+    assert "Failed to refresh groups for Evolution API (main)" in caplog.text
+
+    api.respond("get", "https://evo2.test/group/", status=500, text="broken")
+
+    with pytest.raises(EvolutionApiError):
+        await _refresh(hass)
+
+    assert _listed(hass, GROUPS_TWO) == ["Club", "Work"]
+
+
+async def test_refresh_button_updates_its_own_server(
+    hass, api, entry, entry_two, setup_entry, events
+) -> None:
+    """The button refreshes one server and logs instead of raising."""
+    await setup_entry(entry)
+    await setup_entry(entry_two)
+    press = {"entity_id": "button.evolution_api_second_refresh_groups"}
+    api.respond("get", "https://evo2.test/group/", json=[CLUB])
+
+    await hass.services.async_call("button", "press", press, blocking=True)
+    await hass.async_block_till_done()
+
+    assert hass.states.get(GROUPS).state == "0"
+    assert _listed(hass, GROUPS_TWO) == ["Club"]
+    assert events == [{"entry_id": entry_two.entry_id, "count": 1}]
+
+    api.respond("get", "https://evo2.test/group/", status=500, text="broken")
+    await hass.services.async_call("button", "press", press, blocking=True)
+
+    assert _listed(hass, GROUPS_TWO) == ["Club"]
+
+
+async def test_groups_from_older_version_are_shown(
+    hass, api, entry, setup_entry, hass_storage
+) -> None:
+    """A list saved by 1.2.3 is shown after updating, without a request."""
+    key = f"{DOMAIN}_data_{entry.entry_id}"
+    hass_storage[key] = {
+        "version": 1,
+        "minor_version": 1,
+        "key": key,
+        "data": {
+            "groups": [FAMILY, WORK],
+            "groups_count": 2,
+            "groups_last_updated": "2026-01-02T03:04:05+00:00",
+            "connection_state": "unknown",
+            "connection_last_updated": None,
+            "instance_info": {},
+        },
+    }
+
+    await setup_entry(entry)
+
+    state = hass.states.get(GROUPS)
+    assert state.state == "2"
+    assert state.attributes["groups"] == [
+        {"id": "111@g.us", "name": "Family", "participants": 4},
+        {"id": "222@g.us", "name": "Work", "participants": 9},
+    ]
+    assert state.attributes["total_groups"] == 2
+    assert state.attributes["last_updated"] == "2026-01-02T03:04:05+00:00"
+    assert entry.runtime_data.storage.groups_owned is False
+
+    api.respond("get", "https://evo.test/group/", json=[CLUB])
+    await _refresh(hass)
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+
+    assert _listed(hass, GROUPS) == ["Club"]
+    assert entry.runtime_data.storage.groups_owned is True
+
+
+async def test_groups_of_replaced_server_are_not_stored(
+    hass, api, entry, setup_entry, events
+) -> None:
+    """A list that arrives after the server settings changed is dropped."""
+    await setup_entry(entry)
+
+    async def _change_server(method, url, data):
+        hass.config_entries.async_update_entry(
+            entry, data={**entry.data, "server_url": "https://evo2.test"}
+        )
+        # The old server answers only after the reload.
+        await hass.config_entries.async_reload(entry.entry_id)
+        return AiohttpClientMockResponse(method, url, json=[FAMILY])
+
+    api.respond("get", "https://evo.test/group/", side_effect=_change_server)
+
+    await _refresh(hass)
+
+    assert hass.states.get(GROUPS).state == "0"
+    assert events == []

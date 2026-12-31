@@ -47,6 +47,34 @@
       "instance_not_connected": "The WhatsApp instance is not connected."
     }
   },
+  "entity": {
+    "sensor": {
+      "connection_status": {
+        "name": "Connection Status"
+      },
+      "groups": {
+        "name": "Groups"
+      }
+    },
+    "button": {
+      "refresh_groups": {
+        "name": "Refresh Groups"
+      },
+      "refresh_connection": {
+        "name": "Refresh Connection"
+      }
+    },
+    "media_player": {
+      "voice_speaker": {
+        "name": "Voice Speaker"
+      }
+    }
+  },
+  "exceptions": {
+    "no_loaded_entry": {
+      "message": "No Evolution API server is loaded. Check the integration in Settings > Devices & services."
+    }
+  },
   "services": {
     "send_text": {
       "name": "Send Text Message",

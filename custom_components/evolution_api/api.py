@@ -10,7 +10,6 @@ import aiohttp
 from .const import (
     API_ENDPOINT_CONNECTION_STATE,
     API_ENDPOINT_FETCH_ALL_GROUPS,
-    API_ENDPOINT_FETCH_PROFILE,
     API_ENDPOINT_SEND_TEXT,
     API_ENDPOINT_SEND_MEDIA,
     API_ENDPOINT_SEND_AUDIO,
@@ -19,14 +18,9 @@ from .const import (
     API_ENDPOINT_SEND_CONTACT,
     API_ENDPOINT_SEND_REACTION,
     API_ENDPOINT_SEND_POLL,
-    API_ENDPOINT_SEND_LIST,
-    API_ENDPOINT_SEND_BUTTONS,
-    API_ENDPOINT_SEND_STATUS,
     API_ENDPOINT_CHECK_IS_WHATSAPP,
-    API_ENDPOINT_MARK_MESSAGE_READ,
-    API_ENDPOINT_SEND_PRESENCE,
-    API_ENDPOINT_FETCH_PROFILE_PICTURE,
     DEFAULT_TIMEOUT,
+    GROUPS_TIMEOUT,
 )
 
 _LOGGER = logging.getLogger(__name__)
@@ -76,18 +70,15 @@ class EvolutionApiClient:
         endpoint: str,
         data: dict[str, Any] | None = None,
         include_instance: bool = True,
-        instance_id: str | None = None, # <--- CHANGED: Added override arg
+        instance_id: str | None = None,
     ) -> dict[str, Any]:
         """Make a request to the Evolution API."""
-        
-        # <--- CHANGED: Logic to use override or default instance
         target_instance = instance_id if instance_id else self._instance_id
-        
+
         if include_instance:
             url = f"{self._server_url}{endpoint}/{target_instance}"
         else:
             url = f"{self._server_url}{endpoint}"
-        # ----------------------------------------------------
 
         try:
             async with asyncio.timeout(DEFAULT_TIMEOUT):
@@ -162,7 +153,7 @@ class EvolutionApiClient:
         link_preview: bool = True,
         mention_all: bool = False,
         mentioned: list[str] | None = None,
-        instance_id: str | None = None, # <--- CHANGED
+        instance_id: str | None = None,
     ) -> dict[str, Any]:
         """Send a text message."""
         payload: dict[str, Any] = {
@@ -178,7 +169,6 @@ class EvolutionApiClient:
             payload["mentioned"] = mentioned
 
         _LOGGER.debug("Sending text message to %s", number)
-        # <--- CHANGED: Passing instance_id
         return await self._request("POST", API_ENDPOINT_SEND_TEXT, payload, instance_id=instance_id)
 
     async def send_media(
@@ -189,7 +179,7 @@ class EvolutionApiClient:
         caption: str | None = None,
         filename: str | None = None,
         delay: int | None = None,
-        instance_id: str | None = None, # <--- CHANGED
+        instance_id: str | None = None,
     ) -> dict[str, Any]:
         """Send a media message (image, video, document)."""
         payload: dict[str, Any] = {
@@ -220,7 +210,7 @@ class EvolutionApiClient:
         number: str,
         audio_url: str,
         delay: int | None = None,
-        instance_id: str | None = None, # <--- CHANGED
+        instance_id: str | None = None,
     ) -> dict[str, Any]:
         """Send an audio message (voice note)."""
         payload: dict[str, Any] = {
@@ -238,7 +228,7 @@ class EvolutionApiClient:
         number: str,
         sticker_url: str,
         delay: int | None = None,
-        instance_id: str | None = None, # <--- CHANGED
+        instance_id: str | None = None,
     ) -> dict[str, Any]:
         """Send a sticker message."""
         payload: dict[str, Any] = {
@@ -259,7 +249,7 @@ class EvolutionApiClient:
         name: str | None = None,
         address: str | None = None,
         delay: int | None = None,
-        instance_id: str | None = None, # <--- CHANGED
+        instance_id: str | None = None,
     ) -> dict[str, Any]:
         """Send a location message."""
         payload: dict[str, Any] = {
@@ -284,7 +274,7 @@ class EvolutionApiClient:
         contact_phone: str,
         contact_email: str | None = None,
         contact_organization: str | None = None,
-        instance_id: str | None = None, # <--- CHANGED
+        instance_id: str | None = None,
     ) -> dict[str, Any]:
         """Send a contact message."""
         contact: dict[str, Any] = {
@@ -309,7 +299,7 @@ class EvolutionApiClient:
         number: str,
         message_id: str,
         reaction: str,
-        instance_id: str | None = None, # <--- CHANGED
+        instance_id: str | None = None,
     ) -> dict[str, Any]:
         """Send a reaction to a message."""
         payload = {
@@ -330,7 +320,7 @@ class EvolutionApiClient:
         options: list[str],
         max_selections: int = 1,
         delay: int | None = None,
-        instance_id: str | None = None, # <--- CHANGED
+        instance_id: str | None = None,
     ) -> dict[str, Any]:
         """Send a poll message."""
         payload: dict[str, Any] = {
@@ -345,56 +335,6 @@ class EvolutionApiClient:
         _LOGGER.debug("Sending poll to %s", number)
         return await self._request("POST", API_ENDPOINT_SEND_POLL, payload, instance_id=instance_id)
 
-    async def send_list(
-        self,
-        number: str,
-        title: str,
-        description: str,
-        button_text: str,
-        sections: list[dict[str, Any]],
-        footer: str | None = None,
-        delay: int | None = None,
-    ) -> dict[str, Any]:
-        """Send a list message."""
-        payload: dict[str, Any] = {
-            "number": number,
-            "title": title,
-            "description": description,
-            "buttonText": button_text,
-            "sections": sections,
-        }
-        if footer:
-            payload["footerText"] = footer
-        if delay:
-            payload["delay"] = delay
-
-        _LOGGER.debug("Sending list to %s", number)
-        return await self._request("POST", API_ENDPOINT_SEND_LIST, payload)
-
-    async def send_buttons(
-        self,
-        number: str,
-        title: str,
-        description: str,
-        buttons: list[dict[str, Any]],
-        footer: str | None = None,
-        delay: int | None = None,
-    ) -> dict[str, Any]:
-        """Send a button message."""
-        payload: dict[str, Any] = {
-            "number": number,
-            "title": title,
-            "description": description,
-            "buttons": buttons,
-        }
-        if footer:
-            payload["footerText"] = footer
-        if delay:
-            payload["delay"] = delay
-
-        _LOGGER.debug("Sending buttons to %s", number)
-        return await self._request("POST", API_ENDPOINT_SEND_BUTTONS, payload)
-
     # ==================== Chat Methods ====================
 
     async def check_is_whatsapp(self, numbers: list[str]) -> dict[str, Any]:
@@ -403,45 +343,15 @@ class EvolutionApiClient:
         _LOGGER.debug("Checking WhatsApp numbers: %s", numbers)
         return await self._request("POST", API_ENDPOINT_CHECK_IS_WHATSAPP, payload)
 
-    async def mark_message_as_read(
-        self, remote_jid: str, message_id: str
-    ) -> dict[str, Any]:
-        """Mark a message as read."""
-        payload = {
-            "readMessages": [
-                {
-                    "remoteJid": remote_jid,
-                    "id": message_id,
-                }
-            ]
-        }
-        return await self._request("POST", API_ENDPOINT_MARK_MESSAGE_READ, payload)
-
-    async def send_presence(
-        self, number: str, presence: str, delay: int = 1000
-    ) -> dict[str, Any]:
-        """Send presence status (typing, recording, etc.)."""
-        payload = {
-            "number": number,
-            "presence": presence,
-            "delay": delay,
-        }
-        return await self._request("POST", API_ENDPOINT_SEND_PRESENCE, payload)
-
-    async def fetch_profile_picture(self, number: str) -> dict[str, Any]:
-        """Fetch the profile picture URL of a contact."""
-        payload = {"number": number}
-        return await self._request("POST", API_ENDPOINT_FETCH_PROFILE_PICTURE, payload)
-
     # ==================== Group Methods ====================
 
     async def fetch_all_groups(self, get_participants: bool = False) -> list[dict[str, Any]]:
         """Fetch all groups the instance is part of."""
         # API requires getParticipants query parameter to be present
         url = f"{self._server_url}{API_ENDPOINT_FETCH_ALL_GROUPS}/{self._instance_id}?getParticipants={'true' if get_participants else 'false'}"
-        
+
         try:
-            async with asyncio.timeout(DEFAULT_TIMEOUT):
+            async with asyncio.timeout(GROUPS_TIMEOUT):
                 async with self._session.get(
                     url, headers=self.headers, ssl=self._verify_ssl
                 ) as response:
@@ -456,17 +366,12 @@ class EvolutionApiClient:
 
     # ==================== Profile Methods ====================
 
-    async def fetch_profile(self, number: str) -> dict[str, Any]:
-        """Fetch profile information for a number."""
-        payload = {"number": number}
-        return await self._request("POST", API_ENDPOINT_FETCH_PROFILE, payload)
-
     async def get_instance_info(self) -> dict[str, Any]:
         """Get comprehensive instance information."""
         try:
             connection_state = await self.get_connection_state()
             instance_data = connection_state.get("instance", {})
-            
+
             return {
                 "state": instance_data.get("state", "unknown"),
                 "owner": instance_data.get("owner", ""),

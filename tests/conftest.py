@@ -62,6 +62,12 @@ class FakeApi:
             )
             aioclient_mock.post(re.compile(rf"^{base}/"), json={})
 
+    def respond(self, method: str, url_prefix: str, **response: Any) -> None:
+        """Answer requests below url_prefix differently from now on."""
+        self._mock.request(method, re.compile(f"^{re.escape(url_prefix)}"), **response)
+        # The first match wins, so the newest answer goes first.
+        self._mock._mocks.insert(0, self._mock._mocks.pop())
+
     def clear(self) -> None:
         """Forget the requests made so far."""
         self._seen = len(self._mock.mock_calls)

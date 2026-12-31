@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import logging
-from datetime import datetime
 from typing import Any
 
 from homeassistant.core import HomeAssistant
@@ -65,6 +64,7 @@ class EvolutionApiStorage:
         self._data["groups"] = groups
         self._data["groups_count"] = len(groups)
         self._data["groups_last_updated"] = dt_util.now().isoformat()
+        self._data["groups_owned"] = True
         await self.async_save()
         _LOGGER.info("Saved %d groups to storage", len(groups))
 
@@ -75,6 +75,15 @@ class EvolutionApiStorage:
         if instance_info:
             self._data["instance_info"] = instance_info
         await self.async_save()
+
+    @property
+    def groups_owned(self) -> bool:
+        """Return whether the stored groups came from this entry's own server.
+
+        Up to 1.2.3 the first server's groups were saved for every entry, so
+        a list without this mark may belong to another server.
+        """
+        return self._data.get("groups_owned", False)
 
     def get_groups(self) -> list[dict[str, Any]]:
         """Get stored groups."""
