@@ -241,7 +241,7 @@
         },
         "media_url": {
           "name": "Media URL/Path",
-          "description": "URL, local path (/config/...), or media-source:// URI."
+          "description": "URL, local path (/config/...), or media-source:// URI of local media."
         },
         "media_type": {
           "name": "Media Type",
@@ -279,7 +279,7 @@
         },
         "audio_url": {
           "name": "Audio URL/Path",
-          "description": "URL, local path (/config/...), or media-source:// URI."
+          "description": "URL, local path (/config/...), or media-source:// URI of local media or text-to-speech."
         },
         "delay": {
           "name": "Delay (ms)",
@@ -305,7 +305,7 @@
         },
         "sticker_url": {
           "name": "Sticker URL",
-          "description": "URL, local path (/config/...), or media-source:// URI. WebP format recommended."
+          "description": "URL, local path (/config/...), or media-source:// URI of local media. WebP format recommended."
         },
         "delay": {
           "name": "Delay (ms)",

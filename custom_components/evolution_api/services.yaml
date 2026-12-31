@@ -64,7 +64,7 @@ send_text:
         boolean:
 send_media:
   name: Send Media
-  description: Send an image, video, or document via WhatsApp. Supports URLs, local files (/config/...) and media-source:// URIs.
+  description: Send an image, video, or document via WhatsApp. Supports URLs, local files (/config/...) and local media (media-source://).
   fields:
     target:
       name: Target
@@ -91,7 +91,7 @@ send_media:
         text:
     media_url:
       name: Media URL/Path
-      description: URL, local path (/config/...), or media-source:// URI.
+      description: URL, local path (/config/...), or media-source:// URI of local media.
       required: true
       example: https://example.com/image.jpg
       selector:
@@ -167,7 +167,7 @@ send_audio:
         text:
     audio_url:
       name: Audio URL/Path
-      description: URL, local path (/config/...), or media-source:// URI.
+      description: URL, local path (/config/...), or media-source:// URI of local media or text-to-speech.
       required: true
       example: https://example.com/audio.mp3
       selector:
@@ -214,7 +214,7 @@ send_sticker:
         text:
     sticker_url:
       name: Sticker URL
-      description: URL, local path (/config/...), or media-source:// URI. WebP format recommended.
+      description: URL, local path (/config/...), or media-source:// URI of local media. WebP format recommended.
       required: true
       example: https://example.com/sticker.webp
       selector:

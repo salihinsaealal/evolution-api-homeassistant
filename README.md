@@ -65,7 +65,7 @@ You can also send without saving a recipient by putting a number or group ID in 
 
 Evolution API ignores `+`, spaces, brackets and hyphens in a phone number. It adds a missing `@g.us` only when the ID has 18 digits or more, so it is safer to write it out. `send_reaction` is stricter: use digits only, or the full group ID.
 
-To find a group ID, press the **Refresh Groups** button. Then open the Groups sensor under **Developer tools > States** and look in its `groups` attribute.
+To find a group ID, press the **Refresh Groups** button. Then open the Groups sensor under **Developer tools > States** and look in its `groups` attribute. It lists only the first 50 groups; **Add recipient** lists them all.
 
 ## Sending
 
@@ -125,7 +125,9 @@ Details of some fields:
 
 - **A web address.** The Evolution API server downloads it, so the link must work from there and open without signing in.
 - **A path on the Home Assistant machine**, such as `/config/www/snapshot.jpg`. Home Assistant reads the file and sends it along.
-- **A text-to-speech media source**, such as `media-source://tts/tts.piper?message=Dinner`.
+- **A media source**, for local media or text-to-speech:
+  - `media-source://media_source/local/chime.mp3` is the file `chime.mp3` in the **My media** folder.
+  - `media-source://tts/tts.piper?message=Dinner` speaks "Dinner" with the entity `tts.piper`.
 
 Base64 data is not accepted.
 
@@ -248,7 +250,7 @@ data:
 response_variable: check
 ```
 
-`refresh_groups` returns nothing. It updates the Groups sensor of every server.
+`refresh_groups` returns nothing. It updates the Groups sensor of every server. If some servers fail, that is only written to the log; the action reports an error when all of them fail.
 
 ### Voice speaker
 
@@ -269,13 +271,13 @@ data:
 
 ## Entities
 
-Each instance has these entities. `main` stands for your instance ID.
+Each instance has these entities. `main` stands for your instance ID in lowercase, with underscores for spaces and symbols: `My Phone` becomes `my_phone`.
 
 | Entity | Purpose |
 |---|---|
-| `sensor.evolution_api_main_connection_status` | `open`, `connecting` or `close`. Checked every minute. |
+| `sensor.evolution_api_main_connection_status` | `open`, `connecting` or `close`. Checked every minute. `unavailable` if the check fails, `unknown` if the answer has no state. |
 | `sensor.evolution_api_main_groups` | Number of groups. The `groups` attribute lists the ID, name and size of the first 50. |
-| `button.evolution_api_main_refresh_groups` | Gets the list of groups again. It is not updated by itself. |
+| `button.evolution_api_main_refresh_groups` | Gets the list of groups again. The list is not refreshed automatically. |
 | `button.evolution_api_main_refresh_connection` | Checks the connection now. |
 | `media_player.evolution_api_main_voice_speaker` | Sends audio. See [Voice speaker](#voice-speaker). |
 
@@ -339,7 +341,8 @@ Your settings, entities and automations keep working. These things changed:
 
 - Home Assistant 2025.3 is the minimum. On an older version, keep the release you have.
 - With several servers, `refresh_groups` gets the groups of each server. Before, every server was given the groups of the first one.
-- `refresh_groups` reports an error when the server sends an unreadable list. Before, it stored an empty one.
+- `refresh_groups` treats an unreadable list as a failure and keeps the previous one. Before, it stored an empty list. The action reports an error only when every server fails.
+- Media sources work for local media, and when Home Assistant itself uses HTTPS.
 - Reactions work, and so do locations without a name or address. The server used to reject both.
 
 ### From 1.1.x
