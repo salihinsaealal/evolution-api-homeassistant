@@ -70,6 +70,45 @@ async def test_reaction_key(hass, api, entry, setup_entry, data, key) -> None:
     ]
 
 
+@pytest.mark.parametrize(
+    ("target", "jid"),
+    [
+        pytest.param("60123456789", "60123456789@s.whatsapp.net", id="digits"),
+        pytest.param("+60123456789", "60123456789@s.whatsapp.net", id="plus"),
+        pytest.param(
+            "+60 (12) 345-6789", "60123456789@s.whatsapp.net", id="punctuation"
+        ),
+        # The part after the colon is the device, not the number.
+        pytest.param("60123456789:12", "60123456789@s.whatsapp.net", id="device"),
+        pytest.param("120363000000000000", "120363000000000000@g.us", id="group"),
+        pytest.param(
+            "1203630000000-1600000000",
+            "1203630000000-1600000000@g.us",
+            id="hyphenated-group",
+        ),
+        pytest.param(
+            "60123456789@s.whatsapp.net", "60123456789@s.whatsapp.net", id="person-jid"
+        ),
+        pytest.param(
+            "60123456789-1600000000@g.us",
+            "60123456789-1600000000@g.us",
+            id="group-jid",
+        ),
+        pytest.param("100000000000000@lid", "100000000000000@lid", id="lid"),
+    ],
+)
+async def test_reaction_address(hass, api, entry, setup_entry, target, jid) -> None:
+    """A reaction accepts the same ways to write a target as a message."""
+    await setup_entry(entry)
+
+    await _call(
+        hass, "send_reaction", {"target": target, "message_id": "ABC", "reaction": "x"}
+    )
+
+    ((_, _, _, body),) = api.requests
+    assert body["key"]["remoteJid"] == jid
+
+
 # The bodies are those of Evolution API 2.3.6, the licence one of 2.4.0.
 @pytest.mark.parametrize(
     ("status", "body", "error", "text"),

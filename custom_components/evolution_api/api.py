@@ -46,6 +46,23 @@ def _redact(text: str) -> str:
     return _RECIPIENT.sub(_replace, text)
 
 
+def _complete_jid(number: str) -> str:
+    """Return the full address of a target.
+
+    The server does this itself for messages, but not for the chat named in a
+    reaction. These are its rules, without those for certain countries.
+    """
+    if "@" in number:
+        return number
+    number = re.sub(r":[0-9]+", "", number)
+    number = re.sub(r"[\s+()]", "", number)
+    # Older group IDs are "<number>-<timestamp>".
+    if "-" in number and len(number) >= 24:
+        return f"{re.sub(r'[^0-9-]', '', number)}@g.us"
+    number = re.sub(r"[^0-9]", "", number)
+    return f"{number}@g.us" if len(number) >= 18 else f"{number}@s.whatsapp.net"
+
+
 class EvolutionApiError(Exception):
     """Base exception for Evolution API errors."""
 
@@ -414,11 +431,9 @@ class EvolutionApiClient:
         from_me: bool = True,
     ) -> dict[str, Any]:
         """Send a reaction to a message."""
-        # A target with an "@", such as a group, is already a full JID.
-        remote_jid = number if "@" in number else f"{number}@s.whatsapp.net"
         payload = {
             "key": {
-                "remoteJid": remote_jid,
+                "remoteJid": _complete_jid(number),
                 "id": message_id,
                 "fromMe": from_me,
             },

@@ -63,7 +63,7 @@ You can also send without saving a recipient by putting a number or group ID in 
 | Phone number | Country code and number, digits only: `15551234567` |
 | Group ID | `120363000000000000@g.us` |
 
-Evolution API ignores `+`, spaces, brackets and hyphens in a phone number. It adds a missing `@g.us` only when the ID has 18 digits or more, so it is safer to write it out. `send_reaction` is stricter: use digits only, or the full group ID.
+Evolution API ignores `+`, spaces, brackets and hyphens in a phone number. It adds a missing `@g.us` only when the ID has 18 digits or more, so it is safer to write it out.
 
 To find a group ID, press the **Refresh Groups** button. Then open the Groups sensor under **Developer tools > States** and look in its `groups` attribute. It lists only the first 50 groups; **Add recipient** lists them all.
 
