@@ -168,6 +168,9 @@
     }
   },
   "exceptions": {
+    "path_not_allowed": {
+      "message": "Files cannot be sent from this folder: {path}. Move the file to /config/www or a media folder, or add its folder to allowlist_external_dirs in configuration.yaml."
+    },
     "no_loaded_entry": {
       "message": "No Evolution API server is loaded. Check the integration in Settings > Devices & services."
     },
@@ -241,7 +244,7 @@
         },
         "media_url": {
           "name": "Media URL/Path",
-          "description": "URL, local path (/config/...), or media-source:// URI of local media."
+          "description": "URL, local path (/config/www/...), or media-source:// URI of local media."
         },
         "media_type": {
           "name": "Media Type",
@@ -279,7 +282,7 @@
         },
         "audio_url": {
           "name": "Audio URL/Path",
-          "description": "URL, local path (/config/...), or media-source:// URI of local media or text-to-speech."
+          "description": "URL, local path (/config/www/...), or media-source:// URI of local media or text-to-speech."
         },
         "delay": {
           "name": "Delay (ms)",
@@ -305,7 +308,7 @@
         },
         "sticker_url": {
           "name": "Sticker URL",
-          "description": "URL, local path (/config/...), or media-source:// URI of local media. WebP format recommended."
+          "description": "URL, local path (/config/www/...), or media-source:// URI of local media. WebP format recommended."
         },
         "delay": {
           "name": "Delay (ms)",

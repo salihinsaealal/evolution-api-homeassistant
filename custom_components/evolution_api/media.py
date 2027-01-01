@@ -8,19 +8,34 @@ from pathlib import Path
 from homeassistant.components import media_source
 from homeassistant.components.media_player import async_process_play_media_url
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
+
+from .const import DOMAIN
 
 _LOGGER = logging.getLogger(__name__)
 
 
-def _encode_file(file_path: str) -> str | None:
-    """Read a local file as raw base64."""
+def _encode_file(hass: HomeAssistant, file_path: str) -> str | None:
+    """Read a local file as raw base64.
+
+    Every user can call the actions, so only files in the folders that Home
+    Assistant allows are read. Raises ServiceValidationError for other files.
+    """
     path = Path(file_path)
     try:
+        if not hass.config.is_allowed_path(file_path):
+            raise ServiceValidationError(
+                translation_domain=DOMAIN,
+                translation_key="path_not_allowed",
+                translation_placeholders={"path": file_path},
+            )
         if not path.exists():
             _LOGGER.error("File not found: %s", file_path)
             return None
         return base64.b64encode(path.read_bytes()).decode()
+    except ServiceValidationError:
+        raise
     except Exception as err:  # noqa: BLE001
         _LOGGER.error("Error reading file %s: %s", file_path, err)
         return None
@@ -72,7 +87,8 @@ async def get_media_content(hass: HomeAssistant, path_or_url: str) -> str | None
     """Return a web address unchanged, or the content as raw base64.
 
     Web addresses are fetched by the Evolution API server. Media sources and
-    local files are read here. Returns None when the media cannot be read.
+    local files are read here. Returns None when the media cannot be read, and
+    raises ServiceValidationError when the file is in a folder that is not allowed.
     """
     if not path_or_url:
         return None
@@ -80,4 +96,4 @@ async def get_media_content(hass: HomeAssistant, path_or_url: str) -> str | None
         return path_or_url
     if path_or_url.startswith("media-source://"):
         return await _download_media_source(hass, path_or_url)
-    return await hass.async_add_executor_job(_encode_file, path_or_url)
+    return await hass.async_add_executor_job(_encode_file, hass, path_or_url)
