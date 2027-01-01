@@ -11,6 +11,7 @@ from homeassistant.components.media_player import (
     MediaPlayerState,
 )
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .api import EvolutionApiError
@@ -106,6 +107,10 @@ class EvolutionApiMediaPlayer(EvolutionApiEntity, MediaPlayerEntity):
                 audio_url=processed_audio,
                 instance_id=instance_override
             )
+        except ServiceValidationError:
+            self._attr_state = MediaPlayerState.IDLE
+            self.async_write_ha_state()
+            raise
         except EvolutionApiError as err:
             _LOGGER.error("Failed to send audio via media player: %s", err)
             self._attr_state = MediaPlayerState.IDLE

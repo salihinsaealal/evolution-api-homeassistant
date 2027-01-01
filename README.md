@@ -124,12 +124,24 @@ Details of some fields:
 `media_url`, `audio_url` and `sticker_url` accept:
 
 - **A web address.** The Evolution API server downloads it, so the link must work from there and open without signing in.
-- **A path on the Home Assistant machine**, such as `/config/www/snapshot.jpg`. Home Assistant reads the file and sends it along.
+- **A path on the Home Assistant machine**, such as `/config/www/snapshot.jpg`. Home Assistant reads the file and sends it along. The file must be in `/config/www`, a media folder, or a folder you [allow](#files-from-other-folders).
 - **A media source**, for local media, or text-to-speech for audio:
   - `media-source://media_source/local/chime.mp3` is the file `chime.mp3` in the **My media** folder.
   - `media-source://tts/tts.piper?message=Dinner` speaks "Dinner" with the entity `tts.piper`.
 
 Base64 data is not accepted.
+
+#### Files from other folders
+
+Every Home Assistant user can use these actions, so files such as `/config/secrets.yaml` are refused. To send files from another folder, add that folder to `configuration.yaml` and restart Home Assistant:
+
+```yaml
+homeassistant:
+  allowlist_external_dirs:
+    - /config/reports
+```
+
+Files in its subfolders can then be sent too, so do not add `/config` itself.
 
 ### Examples
 
@@ -338,6 +350,10 @@ Debug logs do contain phone numbers. Remove those before you share a log.
 - Evolution API 2.4.0 refuses to download files from private network addresses, such as `http://192.168.1.10/photo.jpg`. Use a path on the Home Assistant machine instead, or set `OUTBOUND_ALLOW_PRIVATE_NETWORK=true` on the server.
 
 ## Upgrading
+
+### To 1.3.1
+
+Files on the Home Assistant machine are sent only from `/config/www`, the media folders, and folders listed in `allowlist_external_dirs`. Before, any file could be sent. If an automation sends files from elsewhere, [allow that folder](#files-from-other-folders).
 
 ### To 1.3.0
 

@@ -24,6 +24,15 @@ def auto_enable_custom_integrations(enable_custom_integrations):
     """Let Home Assistant load the integration under test."""
 
 
+@pytest.fixture(autouse=True)
+def allow_test_folder(hass, tmp_path):
+    """Let files be sent from the folder of the test.
+
+    Home Assistant only allows its www and media folders by default.
+    """
+    hass.config.allowlist_external_dirs = {str(tmp_path.resolve())}
+
+
 def _make_entry(server_url: str, instance_id: str, api_key: str) -> MockConfigEntry:
     return MockConfigEntry(
         domain="evolution_api",
