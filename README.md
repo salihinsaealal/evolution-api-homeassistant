@@ -1,10 +1,7 @@
 ![Evolution API](custom_components/evolution_api/brand/logo.png)
 
-[![GitHub Repo stars](https://raw.githubusercontent.com/zubir2k/ha-evolution-api/badges/stars.svg)](https://github.com/zubir2k/ha-evolution-api/stargazers)
-[![hacs_badge](https://raw.githubusercontent.com/zubir2k/ha-evolution-api/badges/hacs-integration.svg)](https://github.com/hacs/integration)
-[![Download Count](https://raw.githubusercontent.com/zubir2k/ha-evolution-api/badges/installs.svg)](https://analytics.home-assistant.io/)
-[![Buy](https://raw.githubusercontent.com/zubir2k/ha-evolution-api/badges/belanja-coffee.svg)](https://zubirco.de/buymecoffee)
-[![GitHub Release](https://raw.githubusercontent.com/zubir2k/ha-evolution-api/badges/release.svg)](https://github.com/zubir2k/ha-evolution-api/releases/)
+[![hacs_badge](https://img.shields.io/badge/HACS-Custom-orange.svg)](https://github.com/hacs/integration)
+[![GitHub Release](https://img.shields.io/github/v/release/salihinsaealal/evolution-api-homeassistant)](https://github.com/salihinsaealal/evolution-api-homeassistant/releases)
 
 > [!Note]
 > Requires Home Assistant 2024.11 or newer. On Home Assistant 2026.11+ it installs from **Settings > Marketplace**.
@@ -44,16 +41,16 @@ A robust Home Assistant integration for [Evolution API](https://evolution-api.co
 
 ### HACS / Marketplace (Recommended)
 
-[![Open your Home Assistant instance and open a repository inside the Home Assistant Community Store.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=zubir2k&repository=ha-evolution-api&category=integration)
+[![Open your Home Assistant instance and open a repository inside the Home Assistant Community Store.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=salihinsaealal&repository=evolution-api-homeassistant&category=integration)
 
 1. Click the button above (or open **HACS** → **Integrations** → three dots → **Custom repositories**).
-2. Add `https://github.com/zubir2k/ha-evolution-api` with category **Integration**.
+2. Add `https://github.com/salihinsaealal/evolution-api-homeassistant` with category **Integration**.
 3. Search for **Evolution API** and click **Download**.
 4. Restart Home Assistant.
 
 ### Manual Installation
 
-1. Download `evolution_api.zip` from the [latest GitHub Release](https://github.com/zubir2k/ha-evolution-api/releases/latest).
+1. Download `evolution_api.zip` from the [latest GitHub Release](https://github.com/salihinsaealal/evolution-api-homeassistant/releases/latest).
 2. Extract the zip contents into `config/custom_components/evolution_api/`.
 3. Restart Home Assistant.
 
@@ -765,15 +762,10 @@ All send services now use `target` instead of `phone_number`/`group_id`:
 
 ## 🎖️ Credits & Attribution
 
-- Upstream integration by [salihinsaealal/evolution-api-homeassistant](https://github.com/salihinsaealal/evolution-api-homeassistant).
 - Powered by [Evolution API](https://evolution-api.com/).
 
 > [!Note]
 > Not affiliated with WhatsApp or Meta. Use responsibly per WhatsApp's Terms of Service.
-
-## 📢 Join us
-
-- [Home Assistant Malaysia](https://www.facebook.com/groups/homeassistantmalaysia)
 
 ## 📄 License
 
